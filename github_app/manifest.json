@@ -1,0 +1,17 @@
+{
+  "name": "intersyntactic-agent",
+  "url": "https://github.com/intersyntactic",
+  "description": "The intersyntactic agent. Mention @intersyntactic-agent in an issue or pull request to address it.",
+  "public": false,
+  "redirect_url": "http://localhost:8765/github-app-created",
+  "hook_attributes": {
+    "url": "https://github.intersyntactic.space/webhook/github",
+    "active": false
+  },
+  "default_permissions": {
+    "metadata": "read",
+    "issues": "read",
+    "pull_requests": "read"
+  },
+  "default_events": ["issues", "issue_comment", "pull_request"]
+}
