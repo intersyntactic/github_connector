@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.24.0
+
+- **Breaking:** now requires is_docking_station_api `^0.28.0`, whose
+  `MessageSaid` says whether a person or a bot said it.
+- **Breaking:** the relay records projection version 3, which keeps the
+  author's account type (`author_type`: `User`, `Bot` or `other`) beside
+  its id. A translator reads only version 3, so a relay and a translator
+  from either side of this release don't share a logbook: drain, then
+  start a fresh logbook lifetime.
+- **Breaking:** `GitHubEventTranslator` takes `machineAccounts`, the user
+  accounts that are machines. A message is said by a bot when its author
+  is an App's account (`Bot`) or one of those; by a person when it is any
+  other user account; not known for any other type. GitHub types a
+  machine user such as one a tool posts as with a token `User`, so only
+  the list can say it is a bot.
+
 ## 0.23.0
 
 - **Breaking:** now requires is_docking_station_api `^0.27.0`. It drops

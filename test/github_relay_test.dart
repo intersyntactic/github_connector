@@ -30,7 +30,12 @@ final issueOpened = body({
     'body': 'details',
     'node_id': 'I_kwDOAAAAAA',
     'html_url': 'https://github.com/enspyrco/intersyntactic/issues/7',
-    'user': {'id': 1144884, 'login': 'someone', 'avatar_url': 'https://x'},
+    'user': {
+      'id': 1144884,
+      'login': 'someone',
+      'type': 'User',
+      'avatar_url': 'https://x',
+    },
   },
   'repository': {
     'full_name': 'enspyrco/intersyntactic',
@@ -116,13 +121,15 @@ void main() {
     test('records only what the translator reads, never the body', () {
       final projection = (verdict(issueOpened) as RecordProjection).projection;
       expect(projection, {
-        'github_said': 2,
+        'github_said': 3,
         'event': 'issues.opened',
         'id': 3000000007,
         'repository': 'enspyrco/intersyntactic',
-        'repository_url': 'https://api.github.com/repos/enspyrco/intersyntactic',
+        'repository_url':
+            'https://api.github.com/repos/enspyrco/intersyntactic',
         'number': 7,
         'author': 1144884,
+        'author_type': 'User',
         'title': 'a task',
         'body': 'details',
         'kind': ConversationKind.privateChannel.wire,
@@ -220,23 +227,26 @@ void main() {
       );
     });
 
-    test('records any other event as a stub: there is no wake filter', () async {
-      final push = body({
-        'ref': 'refs/heads/main',
-        'commits': [
-          {
-            'author': {'email': 'someone@example.com'},
-          },
-        ],
-      });
-      final status = await post(push, {
-        'X-Hub-Signature-256': signatureOf(push),
-        'X-GitHub-Event': 'push',
-      });
-      expect(status, 200);
-      final (kind, entry) = FakeLogbook.parse(logbook.requests.single);
-      expect(recordedJson(entry, kind), GitHubSaid.nothingSaid);
-    });
+    test(
+      'records any other event as a stub: there is no wake filter',
+      () async {
+        final push = body({
+          'ref': 'refs/heads/main',
+          'commits': [
+            {
+              'author': {'email': 'someone@example.com'},
+            },
+          ],
+        });
+        final status = await post(push, {
+          'X-Hub-Signature-256': signatureOf(push),
+          'X-GitHub-Event': 'push',
+        });
+        expect(status, 200);
+        final (kind, entry) = FakeLogbook.parse(logbook.requests.single);
+        expect(recordedJson(entry, kind), GitHubSaid.nothingSaid);
+      },
+    );
 
     test('records nothing of an unsigned header', () async {
       await post(issueOpened, {

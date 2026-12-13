@@ -9,6 +9,7 @@ import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
 import 'github_delivery_check.dart' show githubEventSource;
 import 'github_said.dart'
     show
+        GitHubAccountType,
         GitHubSaid,
         GitHubUserId,
         ProjectionOfNewerVersion,
@@ -134,7 +135,11 @@ final class GitHubAppSlug {
 /// [WhetherForTheAgent.neitherMentionsNorRepliesToTheAgent] otherwise. A
 /// thread the agent has posted in isn't followed: only a mention is for it.
 final class GitHubEventTranslator implements TranslatesRelayedEvents<Null> {
-  const GitHubEventTranslator({required this.agent, required this.agentSlug});
+  const GitHubEventTranslator({
+    required this.agent,
+    required this.agentSlug,
+    required this.machineAccounts,
+  });
 
   /// The account the agent writes on GitHub as, whose own messages are
   /// never admitted. Its id, not its login, so renaming the App can't let
@@ -143,6 +148,12 @@ final class GitHubEventTranslator implements TranslatesRelayedEvents<Null> {
 
   /// The agent's App, by the name people mention it by.
   final GitHubAppSlug agentSlug;
+
+  /// The user accounts that are machines, not people, such as one a tool
+  /// posts as with a token. GitHub types them `User`, so only this list can
+  /// say so. One missing from it is counted as a person, and a person's
+  /// message lets agents go on answering each other.
+  final Set<GitHubUserId> machineAccounts;
 
   @override
   RelayedEventSource get source => githubEventSource;
@@ -179,12 +190,27 @@ final class GitHubEventTranslator implements TranslatesRelayedEvents<Null> {
     final forTheAgent = mentioned
         ? WhetherForTheAgent.mentionsTheAgent
         : WhetherForTheAgent.neitherMentionsNorRepliesToTheAgent;
-    return _event(said, forTheAgent) ?? const NothingToAdmit();
+    return _event(said, forTheAgent, _byAPerson(said)) ??
+        const NothingToAdmit();
   }
+
+  /// Whether a person wrote [said]: GitHub types an App's account `Bot`,
+  /// and a user account is a person unless [machineAccounts] names it.
+  WhetherSaidByAPerson _byAPerson(GitHubSaid said) => switch (said.authorType) {
+    GitHubAccountType.bot => WhetherSaidByAPerson.saidByABot,
+    GitHubAccountType.user when machineAccounts.contains(said.author) =>
+      WhetherSaidByAPerson.saidByABot,
+    GitHubAccountType.user => WhetherSaidByAPerson.saidByAPerson,
+    GitHubAccountType.other => WhetherSaidByAPerson.notKnown,
+  };
 
   /// [said] as the docking station's event, or null when a part of it isn't
   /// one the docking station takes.
-  static MessageSaid? _event(GitHubSaid said, WhetherForTheAgent forTheAgent) {
+  static MessageSaid? _event(
+    GitHubSaid said,
+    WhetherForTheAgent forTheAgent,
+    WhetherSaidByAPerson byAPerson,
+  ) {
     final GitHubSaid(:repository, :number, :apiRepository, :text) = said;
     final address = AddressInExternalSystem.parse('github:$repository#$number');
     final thread = PathPrefix.parse('${apiRepository.path}/issues/$number/');
@@ -200,6 +226,7 @@ final class GitHubEventTranslator implements TranslatesRelayedEvents<Null> {
       ),
       conversationKind: said.kind,
       forTheAgent: forTheAgent,
+      byAPerson: byAPerson,
       key: said.key,
       node: UserSaid(
         author: said.author.actor,

@@ -12,7 +12,12 @@ import 'package:test/test.dart';
 
 final agent = GitHubUserId.parse(260000001)!;
 final slug = GitHubAppSlug.parse('intersyntactic-agent')!;
-final translator = GitHubEventTranslator(agent: agent, agentSlug: slug);
+final machine = GitHubUserId.parse(252947439)!;
+final translator = GitHubEventTranslator(
+  agent: agent,
+  agentSlug: slug,
+  machineAccounts: {machine},
+);
 const person = 1144884;
 
 /// [bytes] as the relay records them, read back from its `github-event`
@@ -59,6 +64,7 @@ String describe(TranslatedEvent event) => switch (event) {
     :final replyEndpoint,
     :final conversationKind,
     :final forTheAgent,
+    :final byAPerson,
     :final node,
   ) =>
     [
@@ -73,6 +79,7 @@ String describe(TranslatedEvent event) => switch (event) {
       },
       conversationKind.wire,
       forTheAgent.name,
+      byAPerson.name,
       node.author.value,
       node.source.value,
       node.text,
@@ -385,6 +392,64 @@ void main() {
     });
   });
 
+  group('who said it, as GitHub types the account', () {
+    /// Who said a comment by account [id], whose `user.type` is [type], or
+    /// that has none when [type] is null.
+    WhetherSaidByAPerson byAPerson(int id, String? type) {
+      final author = {'id': id, 'login': 'someone', 'type': ?type};
+      final delivery = {
+        ...issueComment(by: id),
+        'comment': {'id': 3500000001, 'body': 'Hello', 'user': author},
+      };
+      return (translate(delivery) as MessageSaid).byAPerson;
+    }
+
+    test('a user account is a person', () {
+      expect(byAPerson(person, 'User'), WhetherSaidByAPerson.saidByAPerson);
+    });
+
+    test("an App's account is a bot", () {
+      // github-actions[bot], say: an App, but not the agent's own.
+      expect(byAPerson(41898282, 'Bot'), WhetherSaidByAPerson.saidByABot);
+    });
+
+    test('a user account named as a machine is a bot', () {
+      expect(byAPerson(machine.value, 'User'), WhetherSaidByAPerson.saidByABot);
+    });
+
+    test('a machine named by id is a bot only as a user account', () {
+      // The list names user accounts; an unknown type stays unknown.
+      expect(
+        byAPerson(machine.value, 'Organization'),
+        WhetherSaidByAPerson.notKnown,
+      );
+    });
+
+    test('any other type, or none, is not known', () {
+      for (final type in ['Organization', 'Mannequin', 'user', 'bot', null]) {
+        expect(
+          byAPerson(person, type),
+          WhetherSaidByAPerson.notKnown,
+          reason: '$type',
+        );
+      }
+    });
+
+    test('a new issue or pull request is read the same way', () {
+      for (final event in ['issue', 'pull_request']) {
+        final said = translate(opened(event)) as MessageSaid;
+        expect(said.byAPerson, WhetherSaidByAPerson.saidByAPerson);
+      }
+    });
+
+    test('the projection keeps the type beside the id', () {
+      final projection = GitHubSaid.projectionOf(
+        utf8.encode(jsonEncode(issueComment())),
+      );
+      expect(projection.string('author_type'), 'User');
+    });
+  });
+
   group('for the agent', () {
     WhetherForTheAgent forTheAgent(String body) =>
         (translate(issueComment(body: body)) as MessageSaid).forTheAgent;
@@ -512,22 +577,22 @@ void main() {
         stepBytes(utf8.encode(jsonEncode({...projection, ...changes})));
 
     test('the version it writes is said', () {
-      expect(translatedEvent(stepWith({'github_said': 2})), isA<MessageSaid>());
+      expect(translatedEvent(stepWith({'github_said': 3})), isA<MessageSaid>());
     });
 
     test('a later version leaves the translator behind its relay', () {
-      for (final version in [3, 1 << 40]) {
+      for (final version in [4, 1 << 40]) {
         expect(
           stepWith({'github_said': version}),
           isA<TranslatorBehindRelay<Null>>()
-              .having((s) => s.readsVersion, 'readsVersion', 2)
+              .having((s) => s.readsVersion, 'readsVersion', 3)
               .having((s) => s.eventVersion, 'eventVersion', version),
         );
       }
     });
 
     test('an earlier, missing or non-integer version is unreadable', () {
-      for (final version in [1, 0, -3, '2', 2.5, null]) {
+      for (final version in [2, 1, 0, -3, '3', 2.5, null]) {
         expect(
           stepWith({'github_said': version}),
           isA<EventUnreadable<Null>>(),
@@ -545,6 +610,16 @@ void main() {
           stepWith({field: wire}),
           isA<EventUnreadable<Null>>(),
           reason: field,
+        );
+      }
+    });
+
+    test('an account type this version does not record is unreadable', () {
+      for (final type in ['Organization', 'user', '', 7, null]) {
+        expect(
+          stepWith({'author_type': type}),
+          isA<EventUnreadable<Null>>(),
+          reason: '$type',
         );
       }
     });

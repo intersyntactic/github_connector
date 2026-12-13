@@ -38,6 +38,35 @@ final class GitHubUserId {
   String toString() => 'GitHubUserId($value)';
 }
 
+/// What kind of account GitHub says wrote something: its `user.type`.
+enum GitHubAccountType {
+  /// An account someone signs in to: a person's, or a machine account a
+  /// person made, which only a deployment can name.
+  user('User'),
+
+  /// A GitHub App's account, whose login ends in `[bot]`.
+  bot('Bot'),
+
+  /// Any other type, such as `Organization` or `Mannequin`, or none.
+  other('other');
+
+  const GitHubAccountType(this.wire);
+
+  /// How the projection records it; for [user] and [bot], also how GitHub
+  /// spells it.
+  final String wire;
+
+  /// [s], a `user.type` as GitHub sends it, or null when it sends none:
+  /// [other] unless it is `User` or `Bot`.
+  static GitHubAccountType ofDelivery(String? s) =>
+      (s == null ? null : parse(s)) ?? other;
+
+  static final _byWire = {for (final t in values) t.wire: t};
+
+  /// [s] as a projection records it; null unless it is one.
+  static GitHubAccountType? parse(String s) => _byWire[s];
+}
+
 /// A repository's `<owner>/<repo>`, as GitHub spells it in `full_name`:
 /// an owner of up to 39 letters, digits and hyphens, and a name of up to
 /// 100 letters, digits, `.`, `_` and `-`, GitHub's own limits.
@@ -192,6 +221,7 @@ final class GitHubSaid {
     required this.apiRepository,
     required this.number,
     required this.author,
+    required this.authorType,
     required this.title,
     required this.body,
     required this.kind,
@@ -216,9 +246,9 @@ final class GitHubSaid {
   /// The key that holds a projection's version.
   static const _version = 'github_said';
 
-  /// The version this writes and reads: 2, where an issue's or pull
-  /// request's title is kept apart from its body.
-  static const _currentVersion = 2;
+  /// The version this writes and reads: 3, where the author's account
+  /// type is kept beside its id.
+  static const _currentVersion = 3;
 
   /// The bytes the relay recorded, [recorded], read as a projection.
   static ProjectionRead readProjection(Uint8List recorded) {
@@ -265,6 +295,9 @@ final class GitHubSaid {
       ),
       number: json.integer('number'),
       author: _userId(json.integer('author')),
+      authorType:
+          GitHubAccountType.parse(json.string('author_type')) ??
+          (throw const FormatException('not an account type')),
       title: _titleOrNull(event, json.stringOrNull('title')),
       body: json.string('body'),
       kind: kind,
@@ -316,6 +349,7 @@ final class GitHubSaid {
           apiRepository: apiRepository,
           number: issue.integer('number'),
           author: _author(comment),
+          authorType: _authorType(comment),
           title: null,
           body: comment.stringOrNull('body') ?? '',
           kind: kind,
@@ -355,6 +389,7 @@ final class GitHubSaid {
       apiRepository: apiRepository,
       number: opened.integer('number'),
       author: _author(opened),
+      authorType: _authorType(opened),
       title: opened.string('title'),
       body: opened.stringOrNull('body') ?? '',
       kind: kind,
@@ -395,6 +430,9 @@ final class GitHubSaid {
   static GitHubUserId _author(JsonObject written) =>
       _userId(written.object('user').integer('id'));
 
+  static GitHubAccountType _authorType(JsonObject written) =>
+      GitHubAccountType.ofDelivery(written.object('user').stringOrNull('type'));
+
   /// This as the relay records it.
   JsonObject toProjection() => JsonObject.of({
     _version: _currentVersion,
@@ -404,6 +442,7 @@ final class GitHubSaid {
     'repository_url': apiRepository.toString(),
     'number': number,
     'author': author.value,
+    'author_type': authorType.wire,
     'title': ?title,
     'body': body,
     'kind': kind.wire,
@@ -423,6 +462,9 @@ final class GitHubSaid {
   final int number;
 
   final GitHubUserId author;
+
+  /// What kind of account [author] is, as GitHub says.
+  final GitHubAccountType authorType;
 
   /// An issue's or pull request's title, read as plain text; null for a
   /// comment, which has none.

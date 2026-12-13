@@ -18,11 +18,12 @@ This package supplies:
   them; a delivery is classified from its signed bytes alone.
 - **`GitHubSaid`**: what the check records in place of the body, and all
   the translator reads. A new comment, issue or pull request is recorded as
-  its event, GitHub id, repository, issue number, author id, title (an
+  its event, GitHub id, repository, issue number, author id and account
+  type, title (an
   issue's or pull request's, kept apart from the body so its Markdown
   can't hide a mention there), body and visibility. Anything else (a push,
   an edit, a label, a body that can't be read) is recorded as
-  `{"github_said": 2}`, since a 2xx means recorded. On real deliveries
+  `{"github_said": 3}`, since a 2xx means recorded. On real deliveries
   that's about 6% of the bytes, and the payload's other fields, such as
   commit authors' email addresses, are never stored. The translator reads
   only a projection of the version it writes. A newer version is
@@ -41,6 +42,14 @@ This package supplies:
   Recording less is for good: an event the translator learns to read later
   (an edit, a review) can only be read from the release that projects it
   on, never replayed from older entries.
+- **Who said it**: a message is said by a bot when GitHub types its author
+  `Bot`, as it does every App's account, or when the author is a `User`
+  account the translator's `machineAccounts` names, such as one a tool posts
+  as with a token; by a person when it is any other `User` account; and
+  not known for any other type. The docking station counts a person's
+  message as one that lets agents go on answering each other, so every
+  account an agent or a tool posts as must be either an App or on that
+  list.
 - **Mentions**: `@<slug>` or `@<slug>[bot]`, as a whole word, in a title
   read as plain text, or in a body outside what this rule hides: HTML
   comments, fenced code, lines whose first character, past spaces and list
