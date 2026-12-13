@@ -173,34 +173,34 @@ packages:
     dependency: "direct main"
     description:
       name: is_conversation_vocabulary
-      sha256: f39d481c55395213c3edfc7fc7cf3c74db131908d678302ffdb85ce2b284bde0
+      sha256: "02f68ab14ffa3cf72108b9c36aa9f81c1089b3ab2953b361e96b2b38aff0ded6"
       url: "https://pub.dev"
     source: hosted
-    version: "0.9.0"
+    version: "0.11.0"
   is_docking_station_api:
     dependency: "direct main"
     description:
       name: is_docking_station_api
-      sha256: "547b603f60472e6976e372ecede9e7cfd0d6db901eea6f0a0de048fee7e32db4"
+      sha256: faa68909c0b0ef3193846f01cb32144ac4cffd9a13c624e9b223f905f3bce2d3
       url: "https://pub.dev"
     source: hosted
-    version: "0.28.0"
+    version: "0.30.0"
   is_logbook_client:
     dependency: transitive
     description:
       name: is_logbook_client
-      sha256: "5be87b9335bb54635a1a970b986a81619611714e9842785d6693def9465a4b54"
+      sha256: a203f11561e585be217a0113be85f0f149d5f2792c57d8e81bce98d0f0a42536
       url: "https://pub.dev"
     source: hosted
-    version: "0.12.0"
+    version: "0.13.0"
   is_logbook_format:
     dependency: "direct dev"
     description:
       name: is_logbook_format
-      sha256: "76a4bb28b868c49f51953760f20201733105c83f862ff93ce197897a90931dde"
+      sha256: b1c1f3b4affea130e6f6bc32cbdda7369c448a240033178958a4e61d390d24c2
       url: "https://pub.dev"
     source: hosted
-    version: "0.5.2"
+    version: "0.6.0"
   is_model_vocabulary:
     dependency: transitive
     description:
@@ -221,18 +221,18 @@ packages:
     dependency: "direct main"
     description:
       name: is_relay
-      sha256: "82a14e779d2524def62a4ae4ed3ffcff5e98541e388cf27d31c0e447b5531b92"
+      sha256: "16fb68dad34914afc248f84a69796915abf50a98a5fe8a7c96a85f35390e8e0f"
       url: "https://pub.dev"
     source: hosted
-    version: "0.20.0"
+    version: "0.21.0"
   is_relayed_event_vocabulary:
     dependency: "direct main"
     description:
       name: is_relayed_event_vocabulary
-      sha256: "0e93f32788901242e57cc565366ddbd1276ff2e7d36fb9d73354812650d6a8be"
+      sha256: a972f01facb0775af1622335f3be72b17362bbba859ab7fedcd5b34f0c13687f
       url: "https://pub.dev"
     source: hosted
-    version: "0.6.0"
+    version: "0.7.0"
   is_shapes:
     dependency: "direct main"
     description:

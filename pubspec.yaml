@@ -4,7 +4,7 @@ description: >-
   the projection of it the relay records, the translator that reads that
   projection, and the sweep that asks GitHub to redeliver what failed,
   since GitHub never does by itself.
-version: 0.24.0
+version: 0.25.0
 repository: https://github.com/intersyntactic/github_relay
 
 environment:
@@ -13,15 +13,15 @@ environment:
 dependencies:
   checked_json: ^0.6.0
   crypto: ^3.0.3
-  is_conversation_vocabulary: ^0.9.0
-  is_docking_station_api: ^0.28.0
-  is_relay: ^0.20.0
-  is_relayed_event_vocabulary: ^0.6.0
+  is_conversation_vocabulary: ^0.11.0
+  is_docking_station_api: ^0.30.0
+  is_relay: ^0.21.0
+  is_relayed_event_vocabulary: ^0.7.0
   is_shapes: ^0.8.0
   is_web_address_vocabulary: ^0.3.0
 
 dev_dependencies:
   is_content_id: ^0.2.1
-  is_logbook_format: ^0.5.2
+  is_logbook_format: ^0.6.0
   lints: ^6.1.0
   test: ^1.33.0
