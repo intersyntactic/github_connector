@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.25.0
+
+- **Breaking:** now requires is_docking_station_api `^0.30.0`,
+  is_conversation_vocabulary `^0.11.0`, is_relay `^0.21.0` and
+  is_relayed_event_vocabulary `^0.7.0`, so it resolves only beside
+  packages on the same ranges. Nothing this package exports or writes
+  changes: it reads no decoder that conversation 0.11 changed, and every
+  address it makes has the `github` source, one of the five
+  `AddressInExternalSystem.parse` still accepts.
+
 ## 0.24.0
 
 - **Breaking:** now requires is_docking_station_api `^0.28.0`, whose
