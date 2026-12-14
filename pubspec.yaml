@@ -4,7 +4,7 @@ description: >-
   the projection of it the relay records, the translator that reads that
   projection, and the sweep that asks GitHub to redeliver what failed,
   since GitHub never does by itself.
-version: 0.25.0
+version: 0.25.1
 repository: https://github.com/intersyntactic/github_relay
 
 environment:

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.25.1
+
+- Locks is_relay 0.21.1, whose log says when the logbook's refusal of a
+  write will last until the relay's user or the logbook's sender table
+  changes. The answer is still 503.
+
 ## 0.25.0
 
 - **Breaking:** now requires is_docking_station_api `^0.30.0`,
