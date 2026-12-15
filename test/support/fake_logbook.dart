@@ -8,8 +8,12 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:is_content_id/is_content_id.dart' show ObjectId;
+import 'package:is_logbook_client/is_logbook_client.dart'
+    show CaughtUp, Subscribed;
 import 'package:is_logbook_format/is_logbook_format.dart' show Kind;
 import 'package:is_relay/is_relay.dart';
+import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart'
+    show RelayedEventSource;
 
 /// How the fake logbook answers a write.
 enum FakeAnswer { ok, duplicate, refusedKind, failed, notTip, silent }
@@ -47,6 +51,11 @@ final class FakeLogbook {
 
   /// While set, no answer is sent until it completes.
   Completer<void>? hold;
+
+  /// The relay's subscription to its own entries: caught up at once, since
+  /// the GitHub translator remembers nothing and these tests start empty.
+  Stream<Subscribed> subscribe(RelayedEventSource source, ObjectId? from) =>
+      Stream.value(const CaughtUp(null));
 
   Future<void> _serve(Socket s) async {
     _open.add(s);

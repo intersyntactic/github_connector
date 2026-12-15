@@ -172,8 +172,7 @@ enum _RepositoryVisibility {
 }
 
 /// What a recorded projection is to this build: something said, nothing
-/// said, a newer version only a newer translator reads, or bytes no
-/// version of this package reads.
+/// said, or bytes this build doesn't read.
 sealed class ProjectionRead {
   const ProjectionRead();
 }
@@ -190,23 +189,10 @@ final class ProjectionOfNothingSaid extends ProjectionRead {
   const ProjectionOfNothingSaid._();
 }
 
-/// A projection of a version newer than this package reads, written by a
-/// relay ahead of its translator.
-final class ProjectionOfNewerVersion extends ProjectionRead {
-  const ProjectionOfNewerVersion._(this.version);
-
-  /// The version the projection names.
-  final int version;
-
-  /// The version this package reads.
-  static int get versionRead => GitHubSaid._currentVersion;
-}
-
-/// Bytes no version of this package reads: not a projection, one of an
-/// older version, or one of this version whose fields don't have its shape.
-/// Every event and kind a projection names is one this package's relay
-/// writes, and writing a new one is a new version, so an unknown case at
-/// this version is malformed too.
+/// Bytes this build doesn't read: not a projection, one of another
+/// version, or one of this version whose fields don't have its shape. The
+/// relay translates the projection it has just made, so this build wrote
+/// every projection it reads; any of these is a bug in it.
 final class ProjectionUnreadable extends ProjectionRead {
   const ProjectionUnreadable._();
 }
@@ -260,8 +246,7 @@ final class GitHubSaid {
     } on FormatException {
       return const ProjectionUnreadable._();
     }
-    if (version > _currentVersion) return ProjectionOfNewerVersion._(version);
-    if (version < _currentVersion) return const ProjectionUnreadable._();
+    if (version != _currentVersion) return const ProjectionUnreadable._();
     try {
       return switch (_fromProjection(json)) {
         final said? => ProjectionOfSomethingSaid._(said),

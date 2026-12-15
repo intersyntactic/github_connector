@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -10,7 +11,7 @@ import 'package:is_github_relay/is_github_relay.dart';
 import 'package:is_logbook_format/is_logbook_format.dart' show Kind;
 import 'package:is_relay/is_relay.dart';
 import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart'
-    show RelayedEvent;
+    show MessageSaid, RelayedDelivery, Translated;
 import 'package:test/test.dart';
 
 import 'support/fake_logbook.dart';
@@ -46,9 +47,18 @@ final issueOpened = body({
   'sender': {'id': 1144884, 'email': 'someone@example.com'},
 });
 
-/// What the relay records for a delivery, read back as JSON.
-JsonObject recordedJson(Uint8List entry, Kind kind) => JsonObject.decode(
-  utf8.decode(RelayedEvent.read(ObjectId.of(entry), kind, entry)!.bytes),
+/// The delivery the relay recorded in [entry].
+RelayedDelivery recorded(Uint8List entry, Kind kind) =>
+    RelayedDelivery.read(ObjectId.of(entry), kind, entry)!;
+
+/// The evidence the relay recorded for a delivery, read back as JSON.
+JsonObject recordedJson(Uint8List entry, Kind kind) =>
+    JsonObject.decode(utf8.decode(recorded(entry, kind).event.bytes));
+
+final translator = GitHubEventTranslator(
+  agent: GitHubUserId.parse(260000001)!,
+  agentSlug: GitHubAppSlug.parse('intersyntactic-agent')!,
+  machineAccounts: {GitHubUserId.parse(252947439)!},
 );
 
 String signatureOf(List<int> b) => 'sha256=${secret.sign(b)}';
@@ -177,17 +187,29 @@ void main() {
     setUp(() async {
       logbook = await FakeLogbook.start();
       logged = [];
-      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-      url = Uri.parse('http://127.0.0.1:${server.port}/webhook/github');
+      final listening = Completer<void>();
       RelayServer.projecting(
-        check: check,
-        logbook: logbook.socket,
-        path: githubRelayPath,
-        budget: githubRelayBudget,
-        maxBodyBytes: githubMaxBodyBytes,
-        rate: WriteRateBound(perMinute: 60, burst: 10),
-        log: logged.add,
-      ).serve(server).ignore();
+            check: check,
+            translator: translator,
+            logbook: logbook.socket,
+            ownEntries: logbook.subscribe,
+            path: githubRelayPath,
+            budget: githubRelayBudget,
+            maxBodyBytes: githubMaxBodyBytes,
+            rate: WriteRateBound(perMinute: 60, burst: 10),
+            log: logged.add,
+          )
+          .run(
+            InternetAddress.loopbackIPv4,
+            0,
+            onListening: (bound) {
+              server = bound;
+              url = Uri.parse('http://127.0.0.1:${bound.port}/webhook/github');
+              listening.complete();
+            },
+          )
+          .ignore();
+      await listening.future;
     });
 
     tearDown(() async {
@@ -225,6 +247,28 @@ void main() {
         recordedJson(entry, kind),
         (verdict(issueOpened) as RecordProjection).projection,
       );
+    });
+
+    test('records its translation beside the projection', () async {
+      final status = await post(issueOpened, {
+        'X-Hub-Signature-256': signatureOf(issueOpened),
+        'X-GitHub-Event': 'issues',
+      });
+      expect(status, 200);
+      final (kind, entry) = FakeLogbook.parse(logbook.requests.single);
+      final delivery = recorded(entry, kind);
+      expect(delivery.translation.translations.items, [
+        isA<Translated>().having(
+          (t) => t.event,
+          'event',
+          isA<MessageSaid>().having(
+            (m) => m.addressInExternalSystem.value,
+            'address',
+            'github:enspyrco/intersyntactic#7',
+          ),
+        ),
+      ]);
+      expect(delivery.learnt.keys, isEmpty);
     });
 
     test(

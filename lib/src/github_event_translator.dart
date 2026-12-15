@@ -1,8 +1,7 @@
+import 'package:checked_json/checked_json.dart' show JsonObject;
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
     show AddressInExternalSystem, RepliesUnderWebAddress, UserSaid;
-import 'package:is_docking_station_api/is_docking_station_api.dart';
-import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart'
-    show RelayedEvent, RelayedEventSource;
+import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart';
 import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
     show AddressPrefix, PathPrefix;
 
@@ -12,7 +11,6 @@ import 'github_said.dart'
         GitHubAccountType,
         GitHubSaid,
         GitHubUserId,
-        ProjectionOfNewerVersion,
         ProjectionOfNothingSaid,
         ProjectionOfSomethingSaid,
         ProjectionUnreadable;
@@ -94,8 +92,20 @@ final class GitHubAppSlug {
   String toString() => 'GitHubAppSlug($value)';
 }
 
-/// The GitHub relay's translator, for the docking station: what each
-/// delivery the relay recorded is, in the docking station's terms.
+/// What a GitHub delivery taught the relay's translator: always nothing,
+/// since every delivery names its repository, thread, author and text.
+/// Its learnt line is `{}`.
+enum GitHubDeliveryLearnt {
+  nothing;
+
+  static GitHubDeliveryLearnt? fromJson(JsonObject json) =>
+      json.keys.isEmpty ? nothing : null;
+
+  JsonObject toJson() => JsonObject.of(const {});
+}
+
+/// The GitHub relay's translator, which the relay runs on each delivery as
+/// it records it: what the delivery is, in the docking station's terms.
 ///
 /// Something said is a new issue, a new pull request, or a new comment on
 /// either: each is [MessageSaid] in that issue's or pull request's thread.
@@ -107,15 +117,12 @@ final class GitHubAppSlug {
 /// - an edit or a delete, until a module can say what a message became;
 /// - review comments, reviews, pushes and every other event.
 ///
-/// It keeps no state: every delivery names its repository, thread, author
-/// and text, so `step` reads each one alone.
+/// It remembers nothing: every delivery names its repository, thread,
+/// author and text, so `translate` reads each one alone.
 ///
 /// The relay records a [GitHubSaid] projection of each delivery, not its
-/// body, and this reads only that projection, of the one version it
-/// writes. A newer version is [TranslatorBehindRelay], so the docking
-/// station waits for a translator that reads it; anything else it can't
-/// read (an older version, a raw body, a malformed projection) is
-/// [EventUnreadable].
+/// body, and hands this the projection it has just made. Anything it can't
+/// read as one is [Unreadable].
 ///
 /// Addresses: `github:<owner>/<repo>#<number>` for a thread, inside
 /// `github:<owner>/<repo>`, the mission. Replies go under the thread's
@@ -134,7 +141,8 @@ final class GitHubAppSlug {
 /// [WhetherForTheAgent.mentionsTheAgent] when it mentions [agentSlug] and
 /// [WhetherForTheAgent.neitherMentionsNorRepliesToTheAgent] otherwise. A
 /// thread the agent has posted in isn't followed: only a mention is for it.
-final class GitHubEventTranslator implements TranslatesRelayedEvents<Null> {
+final class GitHubEventTranslator
+    implements TranslatesRelayedEvents<Null, GitHubDeliveryLearnt> {
   const GitHubEventTranslator({
     required this.agent,
     required this.agentSlug,
@@ -162,24 +170,32 @@ final class GitHubEventTranslator implements TranslatesRelayedEvents<Null> {
   Null get start => null;
 
   @override
-  StepTaken<Null> step(Null state, RelayedEvent recorded) =>
-      switch (GitHubSaid.readProjection(recorded.bytes)) {
-        ProjectionOfSomethingSaid(:final said) => EventTranslated(
-          null,
-          _translated(said),
-        ),
-        ProjectionOfNothingSaid() => const EventTranslated(
-          null,
-          NothingToAdmit(),
-        ),
-        ProjectionOfNewerVersion(:final version) => TranslatorBehindRelay.of(
-          readsVersion: ProjectionOfNewerVersion.versionRead,
-          eventVersion: version,
-        )!,
-        ProjectionUnreadable() => const EventUnreadable(),
-      };
+  GitHubDeliveryLearnt get nothingLearnt => GitHubDeliveryLearnt.nothing;
 
-  TranslatedEvent _translated(GitHubSaid said) {
+  @override
+  Null remember(Null memory, GitHubDeliveryLearnt learnt) => null;
+
+  @override
+  GitHubDeliveryLearnt? learntFromJson(JsonObject json) =>
+      GitHubDeliveryLearnt.fromJson(json);
+
+  @override
+  JsonObject learntToJson(GitHubDeliveryLearnt learnt) => learnt.toJson();
+
+  @override
+  (Translations, GitHubDeliveryLearnt) translate(
+    Null memory,
+    RelayedEvent event,
+  ) => (
+    Translations.one(switch (GitHubSaid.readProjection(event.bytes)) {
+      ProjectionOfSomethingSaid(:final said) => _translated(said),
+      ProjectionOfNothingSaid() => const NothingToAdmit(),
+      ProjectionUnreadable() => const Unreadable(),
+    }),
+    GitHubDeliveryLearnt.nothing,
+  );
+
+  Translation _translated(GitHubSaid said) {
     if (said.author == agent) return const NothingToAdmit();
     final mentioned =
         agentSlug.isMentionedIn(said.body) ||
@@ -190,8 +206,10 @@ final class GitHubEventTranslator implements TranslatesRelayedEvents<Null> {
     final forTheAgent = mentioned
         ? WhetherForTheAgent.mentionsTheAgent
         : WhetherForTheAgent.neitherMentionsNorRepliesToTheAgent;
-    return _event(said, forTheAgent, _byAPerson(said)) ??
-        const NothingToAdmit();
+    return switch (_event(said, forTheAgent, _byAPerson(said))) {
+      final event? => Translated(event),
+      null => const NothingToAdmit(),
+    };
   }
 
   /// Whether a person wrote [said]: GitHub types an App's account `Bot`,

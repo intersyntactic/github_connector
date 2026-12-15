@@ -1,12 +1,10 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:is_content_id/is_content_id.dart' show ObjectId;
+import 'package:checked_json/checked_json.dart' show JsonObject;
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
-import 'package:is_docking_station_api/is_docking_station_api.dart';
 import 'package:is_github_relay/is_github_relay.dart';
-import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart'
-    show RelayedEvent, encodeRelayedEvent;
+import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart';
 import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart';
 import 'package:test/test.dart';
 
@@ -20,42 +18,36 @@ final translator = GitHubEventTranslator(
 );
 const person = 1144884;
 
-/// [bytes] as the relay records them, read back from its `github-event`
-/// entry.
-RelayedEvent recordedBytes(List<int> bytes) {
-  final (kind, body) = encodeRelayedEvent(
-    githubEventSource,
-    at: DateTime.utc(2026, 11, 27, 0, 50),
-    bytes: Uint8List.fromList(bytes),
+/// [bytes], as the relay hands them to its translator, translated: the
+/// event when it is [Translated], else the [Translation] itself, so a test
+/// can expect `isA<MessageSaid>()` or `isA<NothingToAdmit>()` alike. Fails
+/// the test unless there is exactly one translation and nothing learnt.
+Object translateBytes(List<int> bytes) {
+  final (translations, learnt) = translator.translate(
+    translator.start,
+    RelayedEvent(
+      source: githubEventSource,
+      receivedAt: DateTime.utc(2026, 11, 27, 0, 50),
+      bytes: Uint8List.fromList(bytes),
+    ),
   );
-  final id = ObjectId.of(
-    Uint8List.fromList([...utf8.encode('github-event\n-\n'), ...body]),
-  );
-  return RelayedEvent.read(id, kind, body)!;
+  expect(learnt, GitHubDeliveryLearnt.nothing);
+  return switch (translations.items) {
+    [Translated(:final event)] => event,
+    [final other] => other,
+    final items => fail('${items.length} translations of one delivery'),
+  };
 }
 
-/// [delivery] as the relay records it: its projection.
-RelayedEvent recorded(Map<String, Object?> delivery) => recordedBytes(
+/// [delivery] translated from the projection the relay makes of it.
+Object translate(Map<String, Object?> delivery) => translateBytes(
   utf8.encode(
     jsonEncode(GitHubSaid.projectionOf(utf8.encode(jsonEncode(delivery)))),
   ),
 );
 
-TranslatedEvent translate(Map<String, Object?> delivery) =>
-    translatedEvent(translator.step(translator.start, recorded(delivery)));
-
-/// The event [step] translated, failing the test unless it translated one.
-TranslatedEvent translatedEvent(StepTaken<Null> step) => switch (step) {
-  EventTranslated(:final event) => event,
-  final other => fail('not translated: ${other.runtimeType}'),
-};
-
-/// [bytes], as the relay records them, stepped.
-StepTaken<Null> stepBytes(List<int> bytes) =>
-    translator.step(null, recordedBytes(bytes));
-
-/// What a translated event says, for comparing two that should agree.
-String describe(TranslatedEvent event) => switch (event) {
+/// What a translation says, for comparing two that should agree.
+String describe(Object event) => switch (event) {
   MessageSaid(
     :final key,
     :final addressInExternalSystem,
@@ -310,8 +302,8 @@ void main() {
   });
 
   test('recorded bytes that are not a projection are unreadable', () {
-    expect(stepBytes(utf8.encode('not json')), isA<EventUnreadable<Null>>());
-    expect(stepBytes([0xff, 0xfe]), isA<EventUnreadable<Null>>());
+    expect(translateBytes(utf8.encode('not json')), isA<Unreadable>());
+    expect(translateBytes([0xff, 0xfe]), isA<Unreadable>());
   });
 
   test('a delivery the relay cannot read is nothing to admit', () {
@@ -573,29 +565,18 @@ void main() {
     final projection = GitHubSaid.projectionOf(
       utf8.encode(jsonEncode(issueComment())),
     );
-    StepTaken<Null> stepWith(Map<String, Object?> changes) =>
-        stepBytes(utf8.encode(jsonEncode({...projection, ...changes})));
+    Object translateWith(Map<String, Object?> changes) =>
+        translateBytes(utf8.encode(jsonEncode({...projection, ...changes})));
 
     test('the version it writes is said', () {
-      expect(translatedEvent(stepWith({'github_said': 3})), isA<MessageSaid>());
+      expect(translateWith({'github_said': 3}), isA<MessageSaid>());
     });
 
-    test('a later version leaves the translator behind its relay', () {
-      for (final version in [4, 1 << 40]) {
+    test('any other, missing or non-integer version is unreadable', () {
+      for (final version in [4, 1 << 40, 2, 1, 0, -3, '3', 2.5, null]) {
         expect(
-          stepWith({'github_said': version}),
-          isA<TranslatorBehindRelay<Null>>()
-              .having((s) => s.readsVersion, 'readsVersion', 3)
-              .having((s) => s.eventVersion, 'eventVersion', version),
-        );
-      }
-    });
-
-    test('an earlier, missing or non-integer version is unreadable', () {
-      for (final version in [2, 1, 0, -3, '3', 2.5, null]) {
-        expect(
-          stepWith({'github_said': version}),
-          isA<EventUnreadable<Null>>(),
+          translateWith({'github_said': version}),
+          isA<Unreadable>(),
           reason: '$version',
         );
       }
@@ -606,19 +587,15 @@ void main() {
         ('event', 'discussion.created'),
         ('kind', 'a-kind-from-a-newer-vocabulary'),
       ]) {
-        expect(
-          stepWith({field: wire}),
-          isA<EventUnreadable<Null>>(),
-          reason: field,
-        );
+        expect(translateWith({field: wire}), isA<Unreadable>(), reason: field);
       }
     });
 
     test('an account type this version does not record is unreadable', () {
       for (final type in ['Organization', 'user', '', 7, null]) {
         expect(
-          stepWith({'author_type': type}),
-          isA<EventUnreadable<Null>>(),
+          translateWith({'author_type': type}),
+          isA<Unreadable>(),
           reason: '$type',
         );
       }
@@ -626,15 +603,17 @@ void main() {
 
     test('a repository address with no host is unreadable', () {
       expect(
-        stepWith({'repository_url': 'https:///repos/enspyrco/intersyntactic'}),
-        isA<EventUnreadable<Null>>(),
+        translateWith({
+          'repository_url': 'https:///repos/enspyrco/intersyntactic',
+        }),
+        isA<Unreadable>(),
       );
     });
 
-    test('a raw delivery, as a 0.16.x relay records, is unreadable', () {
+    test('a raw delivery, not its projection, is unreadable', () {
       expect(
-        stepBytes(utf8.encode(jsonEncode(issueComment()))),
-        isA<EventUnreadable<Null>>(),
+        translateBytes(utf8.encode(jsonEncode(issueComment()))),
+        isA<Unreadable>(),
       );
     });
   });
@@ -674,6 +653,30 @@ void main() {
     test('the message is the title, then the body', () {
       expect(openedWith('t', 'b').node.text, 't\n\nb');
       expect(openedWith('t', '').node.text, 't');
+    });
+  });
+
+  group('remembers nothing', () {
+    test('keeps its contract with the relay', () {
+      expect(
+        translatorContractBreaks(
+          translator,
+          learnt: [translator.nothingLearnt],
+        ),
+        isEmpty,
+      );
+    });
+
+    test('its learnt line is {}, and nothing else reads back', () {
+      expect(
+        translator.learntToJson(GitHubDeliveryLearnt.nothing).keys,
+        isEmpty,
+      );
+      expect(
+        translator.learntFromJson(JsonObject.of(const {})),
+        GitHubDeliveryLearnt.nothing,
+      );
+      expect(translator.learntFromJson(JsonObject.of({'x': 1})), isNull);
     });
   });
 }
