@@ -125,8 +125,8 @@ enum GitHubDeliveryLearnt {
 /// read as one is [Unreadable].
 ///
 /// Addresses: `github:<owner>/<repo>#<number>` for a thread, inside
-/// `github:<owner>/<repo>`, the mission. Replies go under the thread's
-/// issue in the REST API the delivery names (`repository.url`), which is
+/// `github:<owner>/<repo>`, the mission. The agent's posts go under the
+/// thread's issue in the REST API the delivery names (`repository.url`), which is
 /// where GitHub takes comments on issues and pull requests alike.
 ///
 /// Event keys are GitHub's own id for what happened, not the delivery's
