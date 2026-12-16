@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:checked_json/checked_json.dart' show JsonObject;
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
 import 'package:is_github_relay/is_github_relay.dart';
 import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart';
@@ -21,17 +20,15 @@ const person = 1144884;
 /// [bytes], as the relay hands them to its translator, translated: the
 /// event when it is [Translated], else the [Translation] itself, so a test
 /// can expect `isA<MessageSaid>()` or `isA<NothingToAdmit>()` alike. Fails
-/// the test unless there is exactly one translation and nothing learnt.
+/// the test unless there is exactly one translation.
 Object translateBytes(List<int> bytes) {
-  final (translations, learnt) = translator.translate(
-    translator.start,
+  final translations = translator.translate(
     RelayedEvent(
       source: githubEventSource,
       receivedAt: DateTime.utc(2026, 11, 27, 0, 50),
       bytes: Uint8List.fromList(bytes),
     ),
   );
-  expect(learnt, GitHubDeliveryLearnt.nothing);
   return switch (translations.items) {
     [Translated(:final event)] => event,
     [final other] => other,
@@ -53,7 +50,7 @@ String describe(Object event) => switch (event) {
     :final addressInExternalSystem,
     :final containingAddress,
     :final addressedTo,
-    :final replyEndpoint,
+    :final postEndpoint,
     :final conversationKind,
     :final forTheAgent,
     :final byAPerson,
@@ -64,8 +61,8 @@ String describe(Object event) => switch (event) {
       addressInExternalSystem.value,
       containingAddress?.value,
       addressedTo?.value,
-      switch (replyEndpoint) {
-        RepliesUnderWebAddress(:final prefix) =>
+      switch (postEndpoint) {
+        PostsUnderWebAddress(:final prefix) =>
           '${prefix.origin}${prefix.pathPrefix}',
         final other => '$other',
       },
@@ -133,13 +130,13 @@ Map<String, Object?> opened(
   'sender': user(by),
 };
 
-bool admits(ReplyEndpoint endpoint, String origin, String path) =>
+bool admits(PostEndpoint endpoint, String origin, String path) =>
     switch (endpoint) {
-      RepliesUnderWebAddress() => endpoint.admitsAddress(
+      PostsUnderWebAddress() => endpoint.admitsAddress(
         Origin.parse(origin)!,
         WebPath.parse(path)!,
       ),
-      RepliesWithPinnedBodyFields() || RepliesThroughDriverToAddress() => false,
+      PostsWithPinnedBodyFields() || PostsThroughDriverToAddress() => false,
     };
 
 void main() {
@@ -160,8 +157,8 @@ void main() {
     expect(said.addressedTo, isNull);
   });
 
-  test("replies go to the thread's own issue and nowhere else", () {
-    final endpoint = (translate(issueComment()) as MessageSaid).replyEndpoint!;
+  test("the agent's posts go to the thread's own issue and nowhere else", () {
+    final endpoint = (translate(issueComment()) as MessageSaid).postEndpoint!;
     const api = 'https://api.github.com';
     expect(
       admits(endpoint, api, '/repos/enspyrco/intersyntactic/issues/7/comments'),
@@ -209,7 +206,7 @@ void main() {
     expect(said.node.text, 'Crash on start');
     expect(
       admits(
-        said.replyEndpoint!,
+        said.postEndpoint!,
         'https://api.github.com',
         '/repos/enspyrco/intersyntactic/issues/9/comments',
       ),
@@ -446,7 +443,7 @@ void main() {
     WhetherForTheAgent forTheAgent(String body) =>
         (translate(issueComment(body: body)) as MessageSaid).forTheAgent;
     const mentions = WhetherForTheAgent.mentionsTheAgent;
-    const neither = WhetherForTheAgent.neitherMentionsNorRepliesToTheAgent;
+    const neither = WhetherForTheAgent.notForTheAgent;
 
     test('a mention of the App is for it, by slug or bot login, any case', () {
       expect(forTheAgent('@intersyntactic-agent can you look?'), mentions);
@@ -628,7 +625,7 @@ void main() {
       }, // cast-ok: built by opened()
     }) as MessageSaid;
     const mentions = WhetherForTheAgent.mentionsTheAgent;
-    const neither = WhetherForTheAgent.neitherMentionsNorRepliesToTheAgent;
+    const neither = WhetherForTheAgent.notForTheAgent;
 
     test("a title's Markdown can't hide a mention in the body", () {
       expect(
@@ -653,30 +650,6 @@ void main() {
     test('the message is the title, then the body', () {
       expect(openedWith('t', 'b').node.text, 't\n\nb');
       expect(openedWith('t', '').node.text, 't');
-    });
-  });
-
-  group('remembers nothing', () {
-    test('keeps its contract with the relay', () {
-      expect(
-        translatorContractBreaks(
-          translator,
-          learnt: [translator.nothingLearnt],
-        ),
-        isEmpty,
-      );
-    });
-
-    test('its learnt line is {}, and nothing else reads back', () {
-      expect(
-        translator.learntToJson(GitHubDeliveryLearnt.nothing).keys,
-        isEmpty,
-      );
-      expect(
-        translator.learntFromJson(JsonObject.of(const {})),
-        GitHubDeliveryLearnt.nothing,
-      );
-      expect(translator.learntFromJson(JsonObject.of({'x': 1})), isNull);
     });
   });
 }

@@ -3,25 +3,24 @@
 ## 0.26.0
 
 - **Breaking:** the relay runs `GitHubEventTranslator` itself, on is_relay
-  `^0.22.0` and is_relayed_event_vocabulary `^0.9.0`. Each delivery is one
-  `github-event` entry holding the translation, what the translator
-  learnt, and the projection, so the docking station reads translations
-  and never parses what GitHub sent.
-- **Breaking:** `GitHubEventTranslator` implements
-  `TranslatesRelayedEvents<Null, GitHubDeliveryLearnt>`: `translate` and
-  `remember` replace `step`. It remembers nothing, so its learnt line is
-  always `{}` (`GitHubDeliveryLearnt.nothing`).
+  `^0.22.0`, is_relayed_event_vocabulary `^0.11.0` and
+  is_conversation_vocabulary `^0.12.0`. Each delivery is one
+  `github-event` entry holding the translation and the projection, so the
+  docking station reads translations and never parses what GitHub sent.
+- **Breaking:** `GitHubEventTranslator` implements the stateless
+  `TranslatesRelayedEvents`: `Translations translate(RelayedEvent)`
+  replaces `step`.
+- **Breaking:** the agent's outgoing message is a post. A said event's
+  endpoint is `postEndpoint`, a `PostsUnderWebAddress`, and a message that
+  doesn't mention the agent is `WhetherForTheAgent.notForTheAgent`.
 - **Breaking:** a projection of any version but this build's own is
   `Unreadable`. `ProjectionOfNewerVersion` is gone, since the relay
   translates only projections it has just made.
 - **Breaking:** no longer depends on is_docking_station_api.
   `MessageSaid` and the rest come from is_relayed_event_vocabulary.
-- **Breaking:** `bin/github_relay.dart` needs `LOGBOOK_READ_SOCKET`,
-  `GITHUB_AGENT_USER_ID`, `GITHUB_AGENT_APP_SLUG` and
-  `GITHUB_MACHINE_USER_IDS`, and its user needs
-  `reads: <user> github-event` in the logbook's sender table. It opens its
-  port only after reading its own entries back, and exits 1 when it
-  can't.
+- **Breaking:** `bin/github_relay.dart` needs `GITHUB_AGENT_USER_ID`,
+  `GITHUB_AGENT_APP_SLUG` and `GITHUB_MACHINE_USER_IDS`, each refused with
+  its own message when it doesn't parse.
 - Locks is_logbook_client 0.14 and is_logbook_format 0.9 through is_relay.
 
 ## 0.25.0

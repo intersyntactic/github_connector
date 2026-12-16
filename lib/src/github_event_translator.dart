@@ -1,6 +1,5 @@
-import 'package:checked_json/checked_json.dart' show JsonObject;
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
-    show AddressInExternalSystem, RepliesUnderWebAddress, UserSaid;
+    show AddressInExternalSystem, PostsUnderWebAddress, UserSaid;
 import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart';
 import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
     show AddressPrefix, PathPrefix;
@@ -92,18 +91,6 @@ final class GitHubAppSlug {
   String toString() => 'GitHubAppSlug($value)';
 }
 
-/// What a GitHub delivery taught the relay's translator: always nothing,
-/// since every delivery names its repository, thread, author and text.
-/// Its learnt line is `{}`.
-enum GitHubDeliveryLearnt {
-  nothing;
-
-  static GitHubDeliveryLearnt? fromJson(JsonObject json) =>
-      json.keys.isEmpty ? nothing : null;
-
-  JsonObject toJson() => JsonObject.of(const {});
-}
-
 /// The GitHub relay's translator, which the relay runs on each delivery as
 /// it records it: what the delivery is, in the docking station's terms.
 ///
@@ -117,8 +104,8 @@ enum GitHubDeliveryLearnt {
 /// - an edit or a delete, until a module can say what a message became;
 /// - review comments, reviews, pushes and every other event.
 ///
-/// It remembers nothing: every delivery names its repository, thread,
-/// author and text, so `translate` reads each one alone.
+/// Every delivery names its repository, thread, author and text, so
+/// `translate` reads each one alone.
 ///
 /// The relay records a [GitHubSaid] projection of each delivery, not its
 /// body, and hands this the projection it has just made. Anything it can't
@@ -139,10 +126,9 @@ enum GitHubDeliveryLearnt {
 ///
 /// GitHub delivers everyone's messages, so each is
 /// [WhetherForTheAgent.mentionsTheAgent] when it mentions [agentSlug] and
-/// [WhetherForTheAgent.neitherMentionsNorRepliesToTheAgent] otherwise. A
-/// thread the agent has posted in isn't followed: only a mention is for it.
-final class GitHubEventTranslator
-    implements TranslatesRelayedEvents<Null, GitHubDeliveryLearnt> {
+/// [WhetherForTheAgent.notForTheAgent] otherwise. A thread the agent has
+/// posted in isn't followed: only a mention is for it.
+final class GitHubEventTranslator implements TranslatesRelayedEvents {
   const GitHubEventTranslator({
     required this.agent,
     required this.agentSlug,
@@ -167,33 +153,12 @@ final class GitHubEventTranslator
   RelayedEventSource get source => githubEventSource;
 
   @override
-  Null get start => null;
-
-  @override
-  GitHubDeliveryLearnt get nothingLearnt => GitHubDeliveryLearnt.nothing;
-
-  @override
-  Null remember(Null memory, GitHubDeliveryLearnt learnt) => null;
-
-  @override
-  GitHubDeliveryLearnt? learntFromJson(JsonObject json) =>
-      GitHubDeliveryLearnt.fromJson(json);
-
-  @override
-  JsonObject learntToJson(GitHubDeliveryLearnt learnt) => learnt.toJson();
-
-  @override
-  (Translations, GitHubDeliveryLearnt) translate(
-    Null memory,
-    RelayedEvent event,
-  ) => (
-    Translations.one(switch (GitHubSaid.readProjection(event.bytes)) {
-      ProjectionOfSomethingSaid(:final said) => _translated(said),
-      ProjectionOfNothingSaid() => const NothingToAdmit(),
-      ProjectionUnreadable() => const Unreadable(),
-    }),
-    GitHubDeliveryLearnt.nothing,
-  );
+  Translations translate(RelayedEvent event) =>
+      Translations.one(switch (GitHubSaid.readProjection(event.bytes)) {
+        ProjectionOfSomethingSaid(:final said) => _translated(said),
+        ProjectionOfNothingSaid() => const NothingToAdmit(),
+        ProjectionUnreadable() => const Unreadable(),
+      });
 
   Translation _translated(GitHubSaid said) {
     if (said.author == agent) return const NothingToAdmit();
@@ -205,7 +170,7 @@ final class GitHubEventTranslator
         };
     final forTheAgent = mentioned
         ? WhetherForTheAgent.mentionsTheAgent
-        : WhetherForTheAgent.neitherMentionsNorRepliesToTheAgent;
+        : WhetherForTheAgent.notForTheAgent;
     return switch (_event(said, forTheAgent, _byAPerson(said))) {
       final event? => Translated(event),
       null => const NothingToAdmit(),
@@ -239,7 +204,7 @@ final class GitHubEventTranslator
       addressInExternalSystem: address,
       containingAddress: AddressInExternalSystem.parse('github:$repository'),
       addressedTo: null,
-      replyEndpoint: RepliesUnderWebAddress(
+      postEndpoint: PostsUnderWebAddress(
         AddressPrefix.of(apiRepository.origin, thread),
       ),
       conversationKind: said.kind,

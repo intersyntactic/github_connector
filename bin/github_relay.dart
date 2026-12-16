@@ -10,8 +10,6 @@
 ///   LOGBOOK_SOCKET=/run/...        the logbook writer's socket; its sender
 ///                                  table must let this user send
 ///                                  `github-event`
-///   LOGBOOK_READ_SOCKET=/run/...   the logbook's read socket; the sender
-///                                  table needs `reads: <user> github-event`
 ///   GITHUB_AGENT_USER_ID=123       the account the agent posts as, whose
 ///                                  own messages are never admitted
 ///   GITHUB_AGENT_APP_SLUG=name     the App people mention the agent by
@@ -44,10 +42,6 @@ Future<void> main() async {
   if (secret == null) return abort('GITHUB_WEBHOOK_SECRET is not set');
   final logbook = LogbookSocket.parse(env['LOGBOOK_SOCKET'] ?? '');
   if (logbook == null) return abort('LOGBOOK_SOCKET is not an absolute path');
-  final readSocket = LogbookSocket.parse(env['LOGBOOK_READ_SOCKET'] ?? '');
-  if (readSocket == null) {
-    return abort('LOGBOOK_READ_SOCKET is not an absolute path');
-  }
   final agent = _userId(env['GITHUB_AGENT_USER_ID'] ?? '');
   if (agent == null) return abort('GITHUB_AGENT_USER_ID is not a user id');
   final agentSlug = GitHubAppSlug.parse(env['GITHUB_AGENT_APP_SLUG'] ?? '');
@@ -81,7 +75,6 @@ Future<void> main() async {
       machineAccounts: machines.nonNulls.toSet(),
     ),
     logbook: logbook,
-    ownEntries: subscribeOnLogbook(readSocket),
     path: githubRelayPath,
     budget: githubRelayBudget,
     maxBodyBytes: githubMaxBodyBytes,
@@ -92,25 +85,16 @@ Future<void> main() async {
     // Every event of a busy repository, with room for a sweep's catch-up.
     rate: WriteRateBound(perMinute: 300, burst: 60),
   );
-  try {
-    await relay.run(
-      address,
-      port,
-      onListening: (server) {
-        stdout.writeln('github relay on ${address.address}:${server.port}');
-        if (!address.isLoopback) {
-          // Plain HTTP: signed bodies cross the wire in clear unless a TLS
-          // proxy is the only thing that can reach this port.
-          stderr.writeln(
-            'warning: serving plain HTTP on ${address.address}, not loopback',
-          );
-        }
-      },
+  final server = await HttpServer.bind(address, port);
+  stdout.writeln('github relay on ${address.address}:${server.port}');
+  if (!address.isLoopback) {
+    // Plain HTTP: signed bodies cross the wire in clear unless a TLS proxy
+    // is the only thing that can reach this port.
+    stderr.writeln(
+      'warning: serving plain HTTP on ${address.address}, not loopback',
     );
-  } on RelayMemoryBroken catch (e) {
-    stderr.writeln('abort: $e');
-    exit(1);
   }
+  await relay.serve(server);
 }
 
 /// [s], spaces around it aside, as a user id; null unless it is a positive

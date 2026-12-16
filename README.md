@@ -30,9 +30,9 @@ This package supplies:
   station's terms, `MessageSaid` or nothing to admit. The relay runs it on
   the projection it has just made and records the translation in the same
   entry, so the docking station reads translations and never parses what
-  GitHub sent. It remembers nothing between deliveries, so its learnt line
-  is always `{}` and the relay has nothing to rebuild. A projection it
-  can't read (another version, a raw body, fields without its version's
+  GitHub sent. Like every translator, it remembers nothing between
+  deliveries: each delivery names its repository, thread, author and text.
+  A projection it can't read (another version, a raw body, fields without its version's
   shape) is `Unreadable`, which the relay and translator, built together,
   should never produce. Recording less is for good: an event the
   translator learns to read later (an edit, a review) can only be read
@@ -78,18 +78,13 @@ final relay = RelayServer.projecting(
     machineAccounts: {GitHubUserId.parse(252947439)!},
   ),
   logbook: LogbookSocket.parse('/run/logbook/write.sock')!,
-  ownEntries: subscribeOnLogbook(LogbookSocket.parse('/run/logbook/read.sock')!),
   path: githubRelayPath,
   budget: githubRelayBudget, // 8 s, inside GitHub's 10 s
   maxBodyBytes: githubMaxBodyBytes, // 2 MB: see "The relay's limits"
   maxInFlight: 8,
   rate: WriteRateBound(perMinute: 300, burst: 60),
 );
-await relay.run(
-  InternetAddress.loopbackIPv4,
-  8080,
-  onListening: (server) => print('listening on ${server.port}'),
-);
+await relay.serve(await HttpServer.bind(InternetAddress.loopbackIPv4, 8080));
 ```
 
 ## Running it
@@ -97,15 +92,14 @@ await relay.run(
 Two programs, each its own process. intersyntactic/infra deploys them as
 systemd units from a tagged release (`intersyntactic-github-relay/`):
 
-- `bin/github_relay.dart`, the relay. It needs `GITHUB_WEBHOOK_SECRET`,
-  `LOGBOOK_SOCKET` and `LOGBOOK_READ_SOCKET`, and the translator's
-  `GITHUB_AGENT_USER_ID`, `GITHUB_AGENT_APP_SLUG` and
-  `GITHUB_MACHINE_USER_IDS` (set and empty for none). The logbook's sender
-  table must let its user write `github-event` and hold
-  `reads: <user> github-event`, since the relay reads its own entries back
-  before it opens its port. Put TLS in front, with a proxy that times out header reads
-  and logs neither headers nor bodies: GitHub signs no time, so a body
-  captured before it reached the relay is accepted once whenever it is sent.
+- `bin/github_relay.dart`, the relay. It needs `GITHUB_WEBHOOK_SECRET` and
+  `LOGBOOK_SOCKET`, and the translator's `GITHUB_AGENT_USER_ID`,
+  `GITHUB_AGENT_APP_SLUG` and `GITHUB_MACHINE_USER_IDS` (set and empty for
+  none). The logbook's sender table must let its user write
+  `github-event`. Put TLS in front, with a proxy that times out header
+  reads and logs neither headers nor bodies: GitHub signs no time, so a
+  body captured before it reached the relay is accepted once whenever it
+  is sent.
 - `bin/github_redelivery_sweep.dart`, the sweep. It needs `GITHUB_TOKEN`
   and `GITHUB_HOOKS`. It holds a GitHub token, so it never shares the
   relay's process.
@@ -122,8 +116,9 @@ The relay and its translator are one program, so they always deploy
 together. A translation is final once recorded: a release that changes
 what the translator says, or what the relay records, changes it only for
 deliveries from then on, and the docking station decides each entry by
-what it holds. A change to the entry's own format (is_relayed_event_vocabulary)
-starts a fresh logbook lifetime:
+what it holds. A change to the entry's own format
+(is_relayed_event_vocabulary's head format) starts a fresh logbook
+lifetime:
 
 1. Stop the old relay. GitHub then marks each delivery failed, rather than
    the relay recording it.
