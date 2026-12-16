@@ -169,10 +169,10 @@ void main() {
       );
     });
 
-    test('records a body that is not JSON as saying nothing', () {
+    test('records a body that is not JSON as unreadable, not refused', () {
       expect(
         (verdict(utf8.encode('payload=%7B%7D')) as RecordProjection).projection,
-        GitHubSaid.nothingSaid,
+        GitHubSaid.deliveryUnreadable,
       );
     });
 

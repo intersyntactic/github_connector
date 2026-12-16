@@ -214,12 +214,17 @@ final class GitHubSaid {
   });
 
   /// The projection the relay records for a delivery's raw [body]: this
-  /// read from it, or [nothingSaid] when the body is some other event or
-  /// one this can't read.
+  /// read from it, [nothingSaid] when the body is some other event, or
+  /// [deliveryUnreadable] when this can't read the body at all.
   static JsonObject projectionOf(Uint8List body) {
+    final JsonObject delivery;
     try {
-      final said = _fromDelivery(JsonObject.decode(utf8.decode(body)));
-      return said?.toProjection() ?? nothingSaid;
+      delivery = JsonObject.decode(utf8.decode(body));
+    } on FormatException {
+      return deliveryUnreadable;
+    }
+    try {
+      return _fromDelivery(delivery)?.toProjection() ?? nothingSaid;
     } on FormatException {
       return nothingSaid;
     }
@@ -229,8 +234,21 @@ final class GitHubSaid {
   /// The relay records it all the same, since a 2xx means recorded.
   static final nothingSaid = JsonObject.of({_version: _currentVersion});
 
+  /// The projection of an authentic delivery whose body isn't JSON this
+  /// can read, such as a form-encoded one. Recorded rather than refused,
+  /// since GitHub would send the same bytes again, and translated as
+  /// unreadable, so the docking station decides it rather than taking it
+  /// for an event that says nothing.
+  static final deliveryUnreadable = JsonObject.of({
+    _version: _currentVersion,
+    _unreadable: true,
+  });
+
   /// The key that holds a projection's version.
   static const _version = 'github_said';
+
+  /// The key that marks [deliveryUnreadable].
+  static const _unreadable = 'unreadable';
 
   /// The version this writes and reads: 3, where the author's account
   /// type is kept beside its id.
@@ -246,7 +264,9 @@ final class GitHubSaid {
     } on FormatException {
       return const ProjectionUnreadable._();
     }
-    if (version != _currentVersion) return const ProjectionUnreadable._();
+    if (version != _currentVersion || json.has(_unreadable)) {
+      return const ProjectionUnreadable._();
+    }
     try {
       return switch (_fromProjection(json)) {
         final said? => ProjectionOfSomethingSaid._(said),

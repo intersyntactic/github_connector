@@ -326,7 +326,7 @@ void main() {
     }
   });
 
-  test('a delivery naming a key twice is projected as nothing said', () {
+  test('a delivery naming a key twice is projected as unreadable', () {
     // jsonDecode keeps the last `body`; checked_json refuses the object, so
     // no one can hide one comment behind another inside a signed body.
     final twice = jsonEncode(issueComment()).replaceFirst(
@@ -336,7 +336,23 @@ void main() {
     expect(twice, contains('"body":"shown"'));
     expect(
       jsonEncode(GitHubSaid.projectionOf(utf8.encode(twice))),
-      jsonEncode(GitHubSaid.nothingSaid),
+      jsonEncode(GitHubSaid.deliveryUnreadable),
+    );
+  });
+
+  test('a body the relay could not read translates as unreadable', () {
+    for (final body in ['payload=%7B%7D', '{', '[1]']) {
+      expect(
+        translateBytes(
+          utf8.encode(jsonEncode(GitHubSaid.projectionOf(utf8.encode(body)))),
+        ),
+        isA<Unreadable>(),
+        reason: body,
+      );
+    }
+    expect(
+      translateBytes(utf8.encode(jsonEncode(GitHubSaid.nothingSaid))),
+      isA<NothingToAdmit>(),
     );
   });
 
