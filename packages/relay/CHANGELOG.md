@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.27.0
+
+- **Breaking:** on is_relay `^0.23.0`, is_relayed_event_vocabulary
+  `^0.12.0` and is_conversation_vocabulary `^0.14.0`, r4's move from
+  sign-in to account. The relay writes delivery head format 3, which is the
+  only format it reads. No code in this package changed.
+
 ## 0.26.0
 
 - **Breaking:** the relay runs `GitHubEventTranslator` itself, on is_relay
