@@ -189,10 +189,11 @@ final class ProjectionOfNothingSaid extends ProjectionRead {
   const ProjectionOfNothingSaid._();
 }
 
-/// Bytes this build doesn't read: not a projection, one of another
-/// version, or one of this version whose fields don't have its shape. The
-/// relay translates the projection it has just made, so this build wrote
-/// every projection it reads; any of these is a bug in it.
+/// Bytes this build doesn't read: [GitHubSaid.deliveryUnreadable], made
+/// for an authentic delivery it couldn't read; or not a projection, one of
+/// another version, or one of this version whose fields don't have its
+/// shape, which, since the relay translates the projection it has just
+/// made, is a bug in this build.
 final class ProjectionUnreadable extends ProjectionRead {
   const ProjectionUnreadable._();
 }
@@ -215,7 +216,8 @@ final class GitHubSaid {
 
   /// The projection the relay records for a delivery's raw [body]: this
   /// read from it, [nothingSaid] when the body is some other event, or
-  /// [deliveryUnreadable] when this can't read the body at all.
+  /// [deliveryUnreadable] when this can't read the body, or it has the
+  /// shape of something said but a field of it doesn't.
   static JsonObject projectionOf(Uint8List body) {
     final JsonObject delivery;
     try {
@@ -228,7 +230,7 @@ final class GitHubSaid {
     try {
       return _fromDelivery(delivery)?.toProjection() ?? nothingSaid;
     } on FormatException {
-      return nothingSaid;
+      return deliveryUnreadable;
     }
   }
 
@@ -237,7 +239,8 @@ final class GitHubSaid {
   static final nothingSaid = JsonObject.of({_version: _currentVersion});
 
   /// The projection of an authentic delivery whose body isn't JSON this
-  /// can read, such as a form-encoded one. Recorded rather than refused,
+  /// can read, such as a form-encoded one, or that has the shape of
+  /// something said with a field that isn't. Recorded rather than refused,
   /// since GitHub would send the same bytes again, and translated as
   /// unreadable, so the docking station decides it rather than taking it
   /// for an event that says nothing.
@@ -338,68 +341,47 @@ final class GitHubSaid {
     final action = name == null ? null : _Action.parse(name);
     final repo = json.objectOrNull('repository');
     if (action == null || repo == null) return null;
-    final fullName = _repository(repo.string('full_name'));
-    final kind = _kindOf(repo);
-    final apiRepository = _apiRepository('repository.url', repo.string('url'));
-    switch ((
+    final found = switch ((
       action,
       json.objectOrNull('comment'),
       json.objectOrNull('issue'),
       json.objectOrNull('pull_request'),
       json.has('review'),
     )) {
-      case (_Action.created, final comment?, final issue?, null, false):
-        return GitHubSaid._(
-          event: GitHubSaidEvent.issueCommentCreated,
-          id: comment.integer('id'),
-          repository: fullName,
-          apiRepository: apiRepository,
-          number: issue.integer('number'),
-          author: _author(comment),
-          authorType: _authorType(comment),
-          title: null,
-          body: comment.stringOrNull('body') ?? '',
-          kind: kind,
-        );
-      case (_Action.opened, null, final issue?, null, false):
-        return _opened(
-          GitHubSaidEvent.issuesOpened,
-          fullName,
-          apiRepository,
-          kind,
-          issue,
-        );
-      case (_Action.opened, null, null, final pull?, false):
-        return _opened(
-          GitHubSaidEvent.pullRequestOpened,
-          fullName,
-          apiRepository,
-          kind,
-          pull,
-        );
-      default:
-        return null;
-    }
-  }
-
-  static GitHubSaid _opened(
-    GitHubSaidEvent event,
-    GitHubRepository fullName,
-    GitHubApiRepository apiRepository,
-    ConversationKind kind,
-    JsonObject opened,
-  ) {
+      (_Action.created, final comment?, final issue?, null, false) => (
+        GitHubSaidEvent.issueCommentCreated,
+        comment,
+        issue,
+      ),
+      (_Action.opened, null, final issue?, null, false) => (
+        GitHubSaidEvent.issuesOpened,
+        issue,
+        issue,
+      ),
+      (_Action.opened, null, null, final pull?, false) => (
+        GitHubSaidEvent.pullRequestOpened,
+        pull,
+        pull,
+      ),
+      _ => null,
+    };
+    if (found == null) return null;
+    final (event, written, numbered) = found;
     return GitHubSaid._(
       event: event,
-      id: opened.integer('id'),
-      repository: fullName,
-      apiRepository: apiRepository,
-      number: opened.integer('number'),
-      author: _author(opened),
-      authorType: _authorType(opened),
-      title: opened.string('title'),
-      body: opened.stringOrNull('body') ?? '',
-      kind: kind,
+      id: written.integer('id'),
+      repository: _repository(repo.string('full_name')),
+      apiRepository: _apiRepository('repository.url', repo.string('url')),
+      number: numbered.integer('number'),
+      author: _author(written),
+      authorType: _authorType(written),
+      title: switch (event) {
+        GitHubSaidEvent.issueCommentCreated => null,
+        GitHubSaidEvent.issuesOpened ||
+        GitHubSaidEvent.pullRequestOpened => written.string('title'),
+      },
+      body: written.stringOrNull('body') ?? '',
+      kind: _kindOf(repo),
     );
   }
 

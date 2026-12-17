@@ -4,7 +4,7 @@
 
 - **Breaking:** the relay runs `GitHubEventTranslator` itself, on is_relay
   `^0.22.0`, is_relayed_event_vocabulary `^0.11.0` and
-  is_conversation_vocabulary `^0.12.0`. Each delivery is one
+  is_conversation_vocabulary `^0.13.0`. Each delivery is one
   `github-event` entry holding the translation and the projection, so the
   docking station reads translations and never parses what GitHub sent.
 - **Breaking:** `GitHubEventTranslator` implements the stateless
@@ -21,7 +21,18 @@
 - **Breaking:** `bin/github_relay.dart` needs `GITHUB_AGENT_USER_ID`,
   `GITHUB_AGENT_APP_SLUG` and `GITHUB_MACHINE_USER_IDS`, each refused with
   its own message when it doesn't parse.
-- Locks is_logbook_client 0.14 and is_logbook_format 0.9 through is_relay.
+- **Breaking:** on checked_json `^0.7.5`, is_node_vocabulary `^0.1.0` (in
+  place of is_shapes) and is_web_address_vocabulary `^0.4.2`. A
+  `UserSaid`'s text is a `ReceivedText`.
+- An authentic delivery that can't be read (form-encoded, a key named
+  twice, a whole number from 2^53 to 1e21, over a million values) or a new
+  comment, issue or pull request with a field out of shape is recorded as
+  `{"github_said": 3, "unreadable": true}` and translated as `Unreadable`,
+  answered 2xx, not taken for an event that says nothing.
+- A lone surrogate or noncharacter in a delivery's strings is read as
+  U+FFFD, raw or escaped, rather than making the delivery unreadable.
+- Locks is_relay 0.22.0, is_logbook_client 0.16.0 and
+  is_logbook_vocabulary 0.11.0.
 
 ## 0.25.0
 

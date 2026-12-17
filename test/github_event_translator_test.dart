@@ -303,28 +303,31 @@ void main() {
     expect(translateBytes([0xff, 0xfe]), isA<Unreadable>());
   });
 
-  test('a delivery the relay cannot read is nothing to admit', () {
-    final noUser = issueComment();
-    (noUser['comment']! as Map<String, Object?>).remove(
-      'user',
-    ); // cast-ok: built just above
-    expect(translate(noUser), isA<NothingToAdmit>());
-    for (final url in [
-      'not a url',
-      'mailto:a@b.c',
-      '/repos/enspyrco/intersyntactic',
-      'https:///repos/enspyrco/intersyntactic',
-    ]) {
-      expect(
-        translate({
-          ...issueComment(),
-          'repository': {...repository(), 'url': url},
-        }),
-        isA<NothingToAdmit>(),
-        reason: url,
-      );
-    }
-  });
+  test(
+    'a comment, issue or pull request with a malformed field is unreadable',
+    () {
+      final noUser = issueComment();
+      (noUser['comment']! as Map<String, Object?>).remove(
+        'user',
+      ); // cast-ok: built just above
+      expect(translate(noUser), isA<Unreadable>());
+      for (final url in [
+        'not a url',
+        'mailto:a@b.c',
+        '/repos/enspyrco/intersyntactic',
+        'https:///repos/enspyrco/intersyntactic',
+      ]) {
+        expect(
+          translate({
+            ...issueComment(),
+            'repository': {...repository(), 'url': url},
+          }),
+          isA<Unreadable>(),
+          reason: url,
+        );
+      }
+    },
+  );
 
   test('a delivery naming a key twice is projected as unreadable', () {
     // jsonDecode keeps the last `body`; checked_json refuses the object, so
@@ -345,9 +348,9 @@ void main() {
     // which UTF-8 can't carry, so it only arrives escaped.
     for (final (written, said) in [
       ('a\u{FDD0}b', 'a\u{FFFD}b'),
-      (r'a﷐b', 'a\u{FFFD}b'),
+      ('a\\ufdd0b', 'a\u{FFFD}b'),
       (r'a\ud800b', 'a\u{FFFD}b'),
-      (r'😀', '\u{1F600}'),
+      ('\\ud83d\\ude00', '\u{1F600}'),
     ]) {
       final delivery = jsonEncode(issueComment()).replaceFirst(
         '"body":"Can you look at the failing build?"',
@@ -570,13 +573,13 @@ void main() {
     expect(GitHubRepository.parse('o/${'r' * 101}'), isNull);
   });
 
-  test('a repository past those limits is nothing to admit, never a throw', () {
+  test('a repository past those limits is unreadable, never a throw', () {
     expect(
       translate({
         ...issueComment(),
         'repository': {...repository(), 'full_name': 'o/${'r' * 500}'},
       }),
-      isA<NothingToAdmit>(),
+      isA<Unreadable>(),
     );
     expect(
       translate({
@@ -588,6 +591,22 @@ void main() {
       }),
       isA<MessageSaid>(),
     );
+  });
+
+  test('another event is nothing to admit whatever its repository holds', () {
+    // repository_dispatch's action is the caller's own; label.created is
+    // GitHub's. Neither is read, so its repository is never checked.
+    for (final action in ['created', 'opened']) {
+      expect(
+        translate({
+          'action': action,
+          'label': {'id': 1, 'name': 'bug'},
+          'repository': {...repository(), 'full_name': 'o/${'r' * 500}'},
+        }),
+        isA<NothingToAdmit>(),
+        reason: action,
+      );
+    }
   });
 
   test('a user id must be positive', () {

@@ -68,8 +68,9 @@ final class GitHubOfferedSignature {
 
 /// Records a [GitHubSaid] projection of each authentic delivery, never its
 /// body: only what the translator reads. A delivery that says nothing it
-/// reads is recorded as [GitHubSaid.nothingSaid], since a 2xx means
-/// recorded and GitHub must not be asked to resend it.
+/// reads is recorded as [GitHubSaid.nothingSaid], and one it can't read as
+/// [GitHubSaid.deliveryUnreadable], since a 2xx means recorded and GitHub
+/// must not be asked to resend it.
 final class GitHubDeliveryCheck
     implements ChecksAndProjectsDeliveries<GitHubOfferedSignature> {
   GitHubDeliveryCheck({required this.secret});

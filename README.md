@@ -22,8 +22,12 @@ This package supplies:
   type, title (an
   issue's or pull request's, kept apart from the body so its Markdown
   can't hide a mention there), body and visibility. Anything else (a push,
-  an edit, a label, a body that can't be read) is recorded as
-  `{"github_said": 3}`, since a 2xx means recorded. On real deliveries
+  an edit, a label) is recorded as `{"github_said": 3}`, since a 2xx
+  means recorded. A body that can't be read (form-encoded, a key named
+  twice, a number JSON can't hold exactly), or a new comment, issue or
+  pull request with a field out of shape, is recorded as
+  `{"github_said": 3, "unreadable": true}`. A lone surrogate or
+  noncharacter in a string is read as U+FFFD. On real deliveries
   that's about 6% of the bytes, and the payload's other fields, such as
   commit authors' email addresses, are never stored.
 - **`GitHubEventTranslator`**: what each projection is in the docking
@@ -32,9 +36,11 @@ This package supplies:
   entry, so the docking station reads translations and never parses what
   GitHub sent. Like every translator, it remembers nothing between
   deliveries: each delivery names its repository, thread, author and text.
-  A projection it can't read (another version, a raw body, fields without its version's
-  shape) is `Unreadable`, which the relay and translator, built together,
-  should never produce. Recording less is for good: an event the
+  The unreadable projection is `Unreadable`, so the docking station
+  decides it rather than taking it for an event that says nothing. So is
+  any other projection it can't read (another version, a raw body, fields
+  without its version's shape), which the relay and translator, built
+  together, should never produce. Recording less is for good: an event the
   translator learns to read later (an edit, a review) can only be read
   from the release that projects it on, never from older entries.
 - **Who said it**: a message is said by a bot when GitHub types its author
