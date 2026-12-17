@@ -1,7 +1,8 @@
 name: ci
 
-# Analysis and tests. intersyntactic/infra deploys a tagged release from
-# source, so nothing here builds or publishes an artifact.
+# Analysis and tests against the committed lock, so a run checks the exact
+# versions a release ships. intersyntactic/infra deploys a tagged release
+# from source, so nothing here builds or publishes an artifact.
 
 on:
   push:
@@ -15,6 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dart-lang/setup-dart@v1
-      - run: dart pub get
+      - run: dart pub get --enforce-lockfile
       - run: dart analyze --fatal-infos
       - run: dart test
+        working-directory: packages/relay

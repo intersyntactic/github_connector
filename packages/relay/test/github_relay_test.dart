@@ -7,10 +7,10 @@ import 'package:is_content_id/is_content_id.dart' show ObjectId;
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
     show ConversationKind;
 import 'package:is_github_relay/is_github_relay.dart';
-import 'package:is_logbook_format/is_logbook_format.dart' show Kind;
+import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart' show Kind;
 import 'package:is_relay/is_relay.dart';
 import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart'
-    show RelayedEvent;
+    show EntryRead, MessageSaid, RelayedDelivery, Translated;
 import 'package:test/test.dart';
 
 import 'support/fake_logbook.dart';
@@ -46,9 +46,22 @@ final issueOpened = body({
   'sender': {'id': 1144884, 'email': 'someone@example.com'},
 });
 
-/// What the relay records for a delivery, read back as JSON.
-JsonObject recordedJson(Uint8List entry, Kind kind) => JsonObject.decode(
-  utf8.decode(RelayedEvent.read(ObjectId.of(entry), kind, entry)!.bytes),
+/// The delivery the relay recorded in [entry], failing the test unless it
+/// reads as one.
+RelayedDelivery recorded(Uint8List entry, Kind kind) =>
+    switch (RelayedDelivery.read(ObjectId.of(entry), kind, entry)) {
+      EntryRead(:final value) => value,
+      final other => fail('not read: $other'),
+    };
+
+/// The evidence the relay recorded for a delivery, read back as JSON.
+JsonObject recordedJson(Uint8List entry, Kind kind) =>
+    JsonObject.decode(utf8.decode(recorded(entry, kind).event.bytes));
+
+final translator = GitHubEventTranslator(
+  agent: GitHubUserId.parse(260000001)!,
+  agentSlug: GitHubAppSlug.parse('intersyntactic-agent')!,
+  machineAccounts: {GitHubUserId.parse(252947439)!},
 );
 
 String signatureOf(List<int> b) => 'sha256=${secret.sign(b)}';
@@ -139,6 +152,15 @@ void main() {
       expect(recorded, isNot(contains('never recorded')));
     });
 
+    test('records a lone surrogate in a signed body as U+FFFD', () {
+      final signed = utf8.encode(
+        utf8.decode(issueOpened).replaceFirst('"details"', r'"a\ud800b"'),
+      );
+      expect(utf8.decode(signed), contains(r'\ud800'));
+      final projection = (verdict(signed) as RecordProjection).projection;
+      expect(projection.string('body'), 'a\u{FFFD}b');
+    });
+
     test('takes the digest in upper case', () {
       final upper = 'sha256=${secret.sign(issueOpened).toUpperCase()}';
       expect(verdict(issueOpened, signature: upper), isA<RecordProjection>());
@@ -156,10 +178,10 @@ void main() {
       );
     });
 
-    test('records a body that is not JSON as saying nothing', () {
+    test('records a body that is not JSON as unreadable, not refused', () {
       expect(
         (verdict(utf8.encode('payload=%7B%7D')) as RecordProjection).projection,
-        GitHubSaid.nothingSaid,
+        GitHubSaid.deliveryUnreadable,
       );
     });
 
@@ -181,6 +203,7 @@ void main() {
       url = Uri.parse('http://127.0.0.1:${server.port}/webhook/github');
       RelayServer.projecting(
         check: check,
+        translator: translator,
         logbook: logbook.socket,
         path: githubRelayPath,
         budget: githubRelayBudget,
@@ -225,6 +248,27 @@ void main() {
         recordedJson(entry, kind),
         (verdict(issueOpened) as RecordProjection).projection,
       );
+    });
+
+    test('records its translation beside the projection', () async {
+      final status = await post(issueOpened, {
+        'X-Hub-Signature-256': signatureOf(issueOpened),
+        'X-GitHub-Event': 'issues',
+      });
+      expect(status, 200);
+      final (kind, entry) = FakeLogbook.parse(logbook.requests.single);
+      final delivery = recorded(entry, kind);
+      expect(delivery.translation.translations.items, [
+        isA<Translated>().having(
+          (t) => t.event,
+          'event',
+          isA<MessageSaid>().having(
+            (m) => m.addressInExternalSystem.value,
+            'address',
+            'github:enspyrco/intersyntactic#7',
+          ),
+        ),
+      ]);
     });
 
     test(

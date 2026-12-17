@@ -1,5 +1,5 @@
 /// GitHub's part of an is_relay relay: the check of a delivery's HMAC, the
-/// key the docking station decides it under, and the redelivery sweep that
+/// translator the relay runs on it, and the redelivery sweep that
 /// GitHub doesn't run for itself.
 library;
 

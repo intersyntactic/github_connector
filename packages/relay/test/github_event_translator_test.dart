@@ -1,12 +1,9 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:is_content_id/is_content_id.dart' show ObjectId;
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
-import 'package:is_docking_station_api/is_docking_station_api.dart';
 import 'package:is_github_relay/is_github_relay.dart';
-import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart'
-    show RelayedEvent, encodeRelayedEvent;
+import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart';
 import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart';
 import 'package:test/test.dart';
 
@@ -20,48 +17,40 @@ final translator = GitHubEventTranslator(
 );
 const person = 1144884;
 
-/// [bytes] as the relay records them, read back from its `github-event`
-/// entry.
-RelayedEvent recordedBytes(List<int> bytes) {
-  final (kind, body) = encodeRelayedEvent(
-    githubEventSource,
-    at: DateTime.utc(2026, 11, 27, 0, 50),
-    bytes: Uint8List.fromList(bytes),
+/// [bytes], as the relay hands them to its translator, translated: the
+/// event when it is [Translated], else the [Translation] itself, so a test
+/// can expect `isA<MessageSaid>()` or `isA<NothingToAdmit>()` alike. Fails
+/// the test unless there is exactly one translation.
+Object translateBytes(List<int> bytes) {
+  final translations = translator.translate(
+    RelayedEvent(
+      source: githubEventSource,
+      receivedAt: DateTime.utc(2026, 11, 27, 0, 50),
+      bytes: Uint8List.fromList(bytes),
+    ),
   );
-  final id = ObjectId.of(
-    Uint8List.fromList([...utf8.encode('github-event\n-\n'), ...body]),
-  );
-  return RelayedEvent.read(id, kind, body)!;
+  return switch (translations.items) {
+    [Translated(:final event)] => event,
+    [final other] => other,
+    final items => fail('${items.length} translations of one delivery'),
+  };
 }
 
-/// [delivery] as the relay records it: its projection.
-RelayedEvent recorded(Map<String, Object?> delivery) => recordedBytes(
+/// [delivery] translated from the projection the relay makes of it.
+Object translate(Map<String, Object?> delivery) => translateBytes(
   utf8.encode(
     jsonEncode(GitHubSaid.projectionOf(utf8.encode(jsonEncode(delivery)))),
   ),
 );
 
-TranslatedEvent translate(Map<String, Object?> delivery) =>
-    translatedEvent(translator.step(translator.start, recorded(delivery)));
-
-/// The event [step] translated, failing the test unless it translated one.
-TranslatedEvent translatedEvent(StepTaken<Null> step) => switch (step) {
-  EventTranslated(:final event) => event,
-  final other => fail('not translated: ${other.runtimeType}'),
-};
-
-/// [bytes], as the relay records them, stepped.
-StepTaken<Null> stepBytes(List<int> bytes) =>
-    translator.step(null, recordedBytes(bytes));
-
-/// What a translated event says, for comparing two that should agree.
-String describe(TranslatedEvent event) => switch (event) {
+/// What a translation says, for comparing two that should agree.
+String describe(Object event) => switch (event) {
   MessageSaid(
     :final key,
     :final addressInExternalSystem,
     :final containingAddress,
     :final addressedTo,
-    :final replyEndpoint,
+    :final postEndpoint,
     :final conversationKind,
     :final forTheAgent,
     :final byAPerson,
@@ -72,8 +61,8 @@ String describe(TranslatedEvent event) => switch (event) {
       addressInExternalSystem.value,
       containingAddress?.value,
       addressedTo?.value,
-      switch (replyEndpoint) {
-        RepliesUnderWebAddress(:final prefix) =>
+      switch (postEndpoint) {
+        PostsUnderWebAddress(:final prefix) =>
           '${prefix.origin}${prefix.pathPrefix}',
         final other => '$other',
       },
@@ -82,7 +71,7 @@ String describe(TranslatedEvent event) => switch (event) {
       byAPerson.name,
       node.author.value,
       node.source.value,
-      node.text,
+      node.text.text,
     ].join(' | '),
   _ => event.runtimeType.toString(),
 };
@@ -141,13 +130,13 @@ Map<String, Object?> opened(
   'sender': user(by),
 };
 
-bool admits(ReplyEndpoint endpoint, String origin, String path) =>
+bool admits(PostEndpoint endpoint, String origin, String path) =>
     switch (endpoint) {
-      RepliesUnderWebAddress() => endpoint.admitsAddress(
+      PostsUnderWebAddress() => endpoint.admitsAddress(
         Origin.parse(origin)!,
         WebPath.parse(path)!,
       ),
-      RepliesWithPinnedBodyFields() || RepliesThroughDriverToAddress() => false,
+      PostsWithPinnedBodyFields() || PostsThroughDriverToAddress() => false,
     };
 
 void main() {
@@ -160,7 +149,7 @@ void main() {
     expect(said.containingAddress?.value, 'github:enspyrco/intersyntactic');
     expect(said.key.value, 'issue_comment.created:3500000001');
     expect(said.from.value, 'github:$person');
-    expect(said.node.text, 'Can you look at the failing build?');
+    expect(said.node.text.text, 'Can you look at the failing build?');
     expect(
       said.node.source.value,
       'enspyrco/intersyntactic/issues/comments/3500000001',
@@ -168,8 +157,8 @@ void main() {
     expect(said.addressedTo, isNull);
   });
 
-  test("replies go to the thread's own issue and nowhere else", () {
-    final endpoint = (translate(issueComment()) as MessageSaid).replyEndpoint!;
+  test("the agent's posts go to the thread's own issue and nowhere else", () {
+    final endpoint = (translate(issueComment()) as MessageSaid).postEndpoint!;
     const api = 'https://api.github.com';
     expect(
       admits(endpoint, api, '/repos/enspyrco/intersyntactic/issues/7/comments'),
@@ -208,16 +197,16 @@ void main() {
       'github:enspyrco/intersyntactic#9',
     );
     expect(said.key.value, 'issues.opened:3000000009');
-    expect(said.node.text, 'Crash on start\n\nSteps to reproduce.');
+    expect(said.node.text.text, 'Crash on start\n\nSteps to reproduce.');
   });
 
   test('a new pull request is said, its title alone when it has no body', () {
     final said = translate(opened('pull_request', body: null)) as MessageSaid;
     expect(said.key.value, 'pull_request.opened:3000000009');
-    expect(said.node.text, 'Crash on start');
+    expect(said.node.text.text, 'Crash on start');
     expect(
       admits(
-        said.replyEndpoint!,
+        said.postEndpoint!,
         'https://api.github.com',
         '/repos/enspyrco/intersyntactic/issues/9/comments',
       ),
@@ -310,34 +299,37 @@ void main() {
   });
 
   test('recorded bytes that are not a projection are unreadable', () {
-    expect(stepBytes(utf8.encode('not json')), isA<EventUnreadable<Null>>());
-    expect(stepBytes([0xff, 0xfe]), isA<EventUnreadable<Null>>());
+    expect(translateBytes(utf8.encode('not json')), isA<Unreadable>());
+    expect(translateBytes([0xff, 0xfe]), isA<Unreadable>());
   });
 
-  test('a delivery the relay cannot read is nothing to admit', () {
-    final noUser = issueComment();
-    (noUser['comment']! as Map<String, Object?>).remove(
-      'user',
-    ); // cast-ok: built just above
-    expect(translate(noUser), isA<NothingToAdmit>());
-    for (final url in [
-      'not a url',
-      'mailto:a@b.c',
-      '/repos/enspyrco/intersyntactic',
-      'https:///repos/enspyrco/intersyntactic',
-    ]) {
-      expect(
-        translate({
-          ...issueComment(),
-          'repository': {...repository(), 'url': url},
-        }),
-        isA<NothingToAdmit>(),
-        reason: url,
-      );
-    }
-  });
+  test(
+    'a comment, issue or pull request with a malformed field is unreadable',
+    () {
+      final noUser = issueComment();
+      (noUser['comment']! as Map<String, Object?>).remove(
+        'user',
+      ); // cast-ok: built just above
+      expect(translate(noUser), isA<Unreadable>());
+      for (final url in [
+        'not a url',
+        'mailto:a@b.c',
+        '/repos/enspyrco/intersyntactic',
+        'https:///repos/enspyrco/intersyntactic',
+      ]) {
+        expect(
+          translate({
+            ...issueComment(),
+            'repository': {...repository(), 'url': url},
+          }),
+          isA<Unreadable>(),
+          reason: url,
+        );
+      }
+    },
+  );
 
-  test('a delivery naming a key twice is projected as nothing said', () {
+  test('a delivery naming a key twice is projected as unreadable', () {
     // jsonDecode keeps the last `body`; checked_json refuses the object, so
     // no one can hide one comment behind another inside a signed body.
     final twice = jsonEncode(issueComment()).replaceFirst(
@@ -347,7 +339,44 @@ void main() {
     expect(twice, contains('"body":"shown"'));
     expect(
       jsonEncode(GitHubSaid.projectionOf(utf8.encode(twice))),
-      jsonEncode(GitHubSaid.nothingSaid),
+      jsonEncode(GitHubSaid.deliveryUnreadable),
+    );
+  });
+
+  test('a character JSON should not carry is said as U+FFFD', () {
+    // Raw U+FDD0 in the UTF-8, the same escaped, and a lone surrogate,
+    // which UTF-8 can't carry, so it only arrives escaped.
+    for (final (written, said) in [
+      ('a\u{FDD0}b', 'a\u{FFFD}b'),
+      ('a\\ufdd0b', 'a\u{FFFD}b'),
+      (r'a\ud800b', 'a\u{FFFD}b'),
+      ('\\ud83d\\ude00', '\u{1F600}'),
+    ]) {
+      final delivery = jsonEncode(issueComment()).replaceFirst(
+        '"body":"Can you look at the failing build?"',
+        '"body":"$written"',
+      );
+      expect(delivery, contains(written));
+      final event = translateBytes(
+        utf8.encode(jsonEncode(GitHubSaid.projectionOf(utf8.encode(delivery)))),
+      );
+      expect((event as MessageSaid).node.text.text, said, reason: written);
+    }
+  });
+
+  test('a body the relay could not read translates as unreadable', () {
+    for (final body in ['payload=%7B%7D', '{', '[1]']) {
+      expect(
+        translateBytes(
+          utf8.encode(jsonEncode(GitHubSaid.projectionOf(utf8.encode(body)))),
+        ),
+        isA<Unreadable>(),
+        reason: body,
+      );
+    }
+    expect(
+      translateBytes(utf8.encode(jsonEncode(GitHubSaid.nothingSaid))),
+      isA<NothingToAdmit>(),
     );
   });
 
@@ -454,7 +483,7 @@ void main() {
     WhetherForTheAgent forTheAgent(String body) =>
         (translate(issueComment(body: body)) as MessageSaid).forTheAgent;
     const mentions = WhetherForTheAgent.mentionsTheAgent;
-    const neither = WhetherForTheAgent.neitherMentionsNorRepliesToTheAgent;
+    const neither = WhetherForTheAgent.notForTheAgent;
 
     test('a mention of the App is for it, by slug or bot login, any case', () {
       expect(forTheAgent('@intersyntactic-agent can you look?'), mentions);
@@ -544,13 +573,13 @@ void main() {
     expect(GitHubRepository.parse('o/${'r' * 101}'), isNull);
   });
 
-  test('a repository past those limits is nothing to admit, never a throw', () {
+  test('a repository past those limits is unreadable, never a throw', () {
     expect(
       translate({
         ...issueComment(),
         'repository': {...repository(), 'full_name': 'o/${'r' * 500}'},
       }),
-      isA<NothingToAdmit>(),
+      isA<Unreadable>(),
     );
     expect(
       translate({
@@ -564,6 +593,22 @@ void main() {
     );
   });
 
+  test('another event is nothing to admit whatever its repository holds', () {
+    // repository_dispatch's action is the caller's own; label.created is
+    // GitHub's. Neither is read, so its repository is never checked.
+    for (final action in ['created', 'opened']) {
+      expect(
+        translate({
+          'action': action,
+          'label': {'id': 1, 'name': 'bug'},
+          'repository': {...repository(), 'full_name': 'o/${'r' * 500}'},
+        }),
+        isA<NothingToAdmit>(),
+        reason: action,
+      );
+    }
+  });
+
   test('a user id must be positive', () {
     expect(GitHubUserId.parse(0), isNull);
     expect(GitHubUserId.parse(-1), isNull);
@@ -573,29 +618,18 @@ void main() {
     final projection = GitHubSaid.projectionOf(
       utf8.encode(jsonEncode(issueComment())),
     );
-    StepTaken<Null> stepWith(Map<String, Object?> changes) =>
-        stepBytes(utf8.encode(jsonEncode({...projection, ...changes})));
+    Object translateWith(Map<String, Object?> changes) =>
+        translateBytes(utf8.encode(jsonEncode({...projection, ...changes})));
 
     test('the version it writes is said', () {
-      expect(translatedEvent(stepWith({'github_said': 3})), isA<MessageSaid>());
+      expect(translateWith({'github_said': 3}), isA<MessageSaid>());
     });
 
-    test('a later version leaves the translator behind its relay', () {
-      for (final version in [4, 1 << 40]) {
+    test('any other, missing or non-integer version is unreadable', () {
+      for (final version in [4, 1 << 40, 2, 1, 0, -3, '3', 2.5, null]) {
         expect(
-          stepWith({'github_said': version}),
-          isA<TranslatorBehindRelay<Null>>()
-              .having((s) => s.readsVersion, 'readsVersion', 3)
-              .having((s) => s.eventVersion, 'eventVersion', version),
-        );
-      }
-    });
-
-    test('an earlier, missing or non-integer version is unreadable', () {
-      for (final version in [2, 1, 0, -3, '3', 2.5, null]) {
-        expect(
-          stepWith({'github_said': version}),
-          isA<EventUnreadable<Null>>(),
+          translateWith({'github_said': version}),
+          isA<Unreadable>(),
           reason: '$version',
         );
       }
@@ -606,19 +640,15 @@ void main() {
         ('event', 'discussion.created'),
         ('kind', 'a-kind-from-a-newer-vocabulary'),
       ]) {
-        expect(
-          stepWith({field: wire}),
-          isA<EventUnreadable<Null>>(),
-          reason: field,
-        );
+        expect(translateWith({field: wire}), isA<Unreadable>(), reason: field);
       }
     });
 
     test('an account type this version does not record is unreadable', () {
       for (final type in ['Organization', 'user', '', 7, null]) {
         expect(
-          stepWith({'author_type': type}),
-          isA<EventUnreadable<Null>>(),
+          translateWith({'author_type': type}),
+          isA<Unreadable>(),
           reason: '$type',
         );
       }
@@ -626,15 +656,17 @@ void main() {
 
     test('a repository address with no host is unreadable', () {
       expect(
-        stepWith({'repository_url': 'https:///repos/enspyrco/intersyntactic'}),
-        isA<EventUnreadable<Null>>(),
+        translateWith({
+          'repository_url': 'https:///repos/enspyrco/intersyntactic',
+        }),
+        isA<Unreadable>(),
       );
     });
 
-    test('a raw delivery, as a 0.16.x relay records, is unreadable', () {
+    test('a raw delivery, not its projection, is unreadable', () {
       expect(
-        stepBytes(utf8.encode(jsonEncode(issueComment()))),
-        isA<EventUnreadable<Null>>(),
+        translateBytes(utf8.encode(jsonEncode(issueComment()))),
+        isA<Unreadable>(),
       );
     });
   });
@@ -649,7 +681,7 @@ void main() {
       }, // cast-ok: built by opened()
     }) as MessageSaid;
     const mentions = WhetherForTheAgent.mentionsTheAgent;
-    const neither = WhetherForTheAgent.neitherMentionsNorRepliesToTheAgent;
+    const neither = WhetherForTheAgent.notForTheAgent;
 
     test("a title's Markdown can't hide a mention in the body", () {
       expect(
@@ -672,8 +704,8 @@ void main() {
     });
 
     test('the message is the title, then the body', () {
-      expect(openedWith('t', 'b').node.text, 't\n\nb');
-      expect(openedWith('t', '').node.text, 't');
+      expect(openedWith('t', 'b').node.text.text, 't\n\nb');
+      expect(openedWith('t', '').node.text.text, 't');
     });
   });
 }

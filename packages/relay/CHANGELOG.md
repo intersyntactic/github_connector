@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.26.0
+
+- **Breaking:** the relay runs `GitHubEventTranslator` itself, on is_relay
+  `^0.22.0`, is_relayed_event_vocabulary `^0.11.0` and
+  is_conversation_vocabulary `^0.13.0`. Each delivery is one
+  `github-event` entry holding the translation and the projection, so the
+  docking station reads translations and never parses what GitHub sent.
+- **Breaking:** `GitHubEventTranslator` implements the stateless
+  `TranslatesRelayedEvents`: `Translations translate(RelayedEvent)`
+  replaces `step`.
+- **Breaking:** the agent's outgoing message is a post. A said event's
+  endpoint is `postEndpoint`, a `PostsUnderWebAddress`, and a message that
+  doesn't mention the agent is `WhetherForTheAgent.notForTheAgent`.
+- **Breaking:** a projection of any version but this build's own is
+  `Unreadable`. `ProjectionOfNewerVersion` is gone, since the relay
+  translates only projections it has just made.
+- **Breaking:** no longer depends on is_docking_station_api.
+  `MessageSaid` and the rest come from is_relayed_event_vocabulary.
+- **Breaking:** `bin/github_relay.dart` needs `GITHUB_AGENT_USER_ID`,
+  `GITHUB_AGENT_APP_SLUG` and `GITHUB_MACHINE_USER_IDS`, each refused with
+  its own message when it doesn't parse.
+- **Breaking:** on checked_json `^0.7.6`, is_node_vocabulary `^0.1.0` (in
+  place of is_shapes) and is_web_address_vocabulary `^0.4.2`. A
+  `UserSaid`'s text is a `ReceivedText`.
+- An authentic delivery that can't be read (form-encoded, a key named
+  twice, a whole number from 2^53 to 1e21, over a million values) or a new
+  comment, issue or pull request with a field out of shape is recorded as
+  `{"github_said": 3, "unreadable": true}` and translated as `Unreadable`,
+  answered 2xx, not taken for an event that says nothing.
+- A lone surrogate or noncharacter in a delivery's strings is read as
+  U+FFFD, raw or escaped, rather than making the delivery unreadable.
+- The repo is now `github_connector`, a pub workspace: this package is
+  `packages/relay/`, with the lock at the repo root.
+- Locks is_relay 0.22.0, is_logbook_client 0.16.0 and
+  is_logbook_vocabulary 0.11.0.
+
 ## 0.25.0
 
 - **Breaking:** now requires is_docking_station_api `^0.30.0`,

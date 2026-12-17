@@ -1,8 +1,6 @@
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
-    show AddressInExternalSystem, RepliesUnderWebAddress, UserSaid;
-import 'package:is_docking_station_api/is_docking_station_api.dart';
-import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart'
-    show RelayedEvent, RelayedEventSource;
+    show AddressInExternalSystem, PostsUnderWebAddress, ReceivedText, UserSaid;
+import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart';
 import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
     show AddressPrefix, PathPrefix;
 
@@ -12,7 +10,6 @@ import 'github_said.dart'
         GitHubAccountType,
         GitHubSaid,
         GitHubUserId,
-        ProjectionOfNewerVersion,
         ProjectionOfNothingSaid,
         ProjectionOfSomethingSaid,
         ProjectionUnreadable;
@@ -94,8 +91,8 @@ final class GitHubAppSlug {
   String toString() => 'GitHubAppSlug($value)';
 }
 
-/// The GitHub relay's translator, for the docking station: what each
-/// delivery the relay recorded is, in the docking station's terms.
+/// The GitHub relay's translator, which the relay runs on each delivery as
+/// it records it: what the delivery is, in the docking station's terms.
 ///
 /// Something said is a new issue, a new pull request, or a new comment on
 /// either: each is [MessageSaid] in that issue's or pull request's thread.
@@ -107,20 +104,17 @@ final class GitHubAppSlug {
 /// - an edit or a delete, until a module can say what a message became;
 /// - review comments, reviews, pushes and every other event.
 ///
-/// It keeps no state: every delivery names its repository, thread, author
-/// and text, so `step` reads each one alone.
+/// Every delivery names its repository, thread, author and text, so
+/// `translate` reads each one alone.
 ///
 /// The relay records a [GitHubSaid] projection of each delivery, not its
-/// body, and this reads only that projection, of the one version it
-/// writes. A newer version is [TranslatorBehindRelay], so the docking
-/// station waits for a translator that reads it; anything else it can't
-/// read (an older version, a raw body, a malformed projection) is
-/// [EventUnreadable].
+/// body, and hands this the projection it has just made. Anything it can't
+/// read as one is [Unreadable].
 ///
 /// Addresses: `github:<owner>/<repo>#<number>` for a thread, inside
-/// `github:<owner>/<repo>`, the mission. Replies go under the thread's
-/// issue in the REST API the delivery names (`repository.url`), which is
-/// where GitHub takes comments on issues and pull requests alike.
+/// `github:<owner>/<repo>`, the mission. The agent's posts go under the
+/// thread's issue in the REST API the delivery names (`repository.url`),
+/// which is where GitHub takes comments on issues and pull requests alike.
 ///
 /// Event keys are GitHub's own id for what happened, not the delivery's
 /// bytes, so a redelivery has the same key even if GitHub sends it with
@@ -132,9 +126,9 @@ final class GitHubAppSlug {
 ///
 /// GitHub delivers everyone's messages, so each is
 /// [WhetherForTheAgent.mentionsTheAgent] when it mentions [agentSlug] and
-/// [WhetherForTheAgent.neitherMentionsNorRepliesToTheAgent] otherwise. A
-/// thread the agent has posted in isn't followed: only a mention is for it.
-final class GitHubEventTranslator implements TranslatesRelayedEvents<Null> {
+/// [WhetherForTheAgent.notForTheAgent] otherwise. A thread the agent has
+/// posted in isn't followed: only a mention is for it.
+final class GitHubEventTranslator implements TranslatesRelayedEvents {
   const GitHubEventTranslator({
     required this.agent,
     required this.agentSlug,
@@ -159,27 +153,14 @@ final class GitHubEventTranslator implements TranslatesRelayedEvents<Null> {
   RelayedEventSource get source => githubEventSource;
 
   @override
-  Null get start => null;
+  Translations translate(RelayedEvent event) =>
+      Translations.one(switch (GitHubSaid.readProjection(event.bytes)) {
+        ProjectionOfSomethingSaid(:final said) => _translated(said),
+        ProjectionOfNothingSaid() => const NothingToAdmit(),
+        ProjectionUnreadable() => const Unreadable(),
+      });
 
-  @override
-  StepTaken<Null> step(Null state, RelayedEvent recorded) =>
-      switch (GitHubSaid.readProjection(recorded.bytes)) {
-        ProjectionOfSomethingSaid(:final said) => EventTranslated(
-          null,
-          _translated(said),
-        ),
-        ProjectionOfNothingSaid() => const EventTranslated(
-          null,
-          NothingToAdmit(),
-        ),
-        ProjectionOfNewerVersion(:final version) => TranslatorBehindRelay.of(
-          readsVersion: ProjectionOfNewerVersion.versionRead,
-          eventVersion: version,
-        )!,
-        ProjectionUnreadable() => const EventUnreadable(),
-      };
-
-  TranslatedEvent _translated(GitHubSaid said) {
+  Translation _translated(GitHubSaid said) {
     if (said.author == agent) return const NothingToAdmit();
     final mentioned =
         agentSlug.isMentionedIn(said.body) ||
@@ -189,9 +170,11 @@ final class GitHubEventTranslator implements TranslatesRelayedEvents<Null> {
         };
     final forTheAgent = mentioned
         ? WhetherForTheAgent.mentionsTheAgent
-        : WhetherForTheAgent.neitherMentionsNorRepliesToTheAgent;
-    return _event(said, forTheAgent, _byAPerson(said)) ??
-        const NothingToAdmit();
+        : WhetherForTheAgent.notForTheAgent;
+    return switch (_event(said, forTheAgent, _byAPerson(said))) {
+      final event? => Translated(event),
+      null => const NothingToAdmit(),
+    };
   }
 
   /// Whether a person wrote [said]: GitHub types an App's account `Bot`,
@@ -221,7 +204,7 @@ final class GitHubEventTranslator implements TranslatesRelayedEvents<Null> {
       addressInExternalSystem: address,
       containingAddress: AddressInExternalSystem.parse('github:$repository'),
       addressedTo: null,
-      replyEndpoint: RepliesUnderWebAddress(
+      postEndpoint: PostsUnderWebAddress(
         AddressPrefix.of(apiRepository.origin, thread),
       ),
       conversationKind: said.kind,
@@ -231,7 +214,7 @@ final class GitHubEventTranslator implements TranslatesRelayedEvents<Null> {
       node: UserSaid(
         author: said.author.actor,
         source: said.source,
-        text: text,
+        text: ReceivedText.withBadCharactersReplaced(text),
       ),
     );
   }

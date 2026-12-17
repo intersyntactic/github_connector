@@ -10,7 +10,7 @@ import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
     show ConversationKind, SourceMessageId;
 import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart'
     show EventKey;
-import 'package:is_shapes/is_shapes.dart' show ActorId;
+import 'package:is_node_vocabulary/is_node_vocabulary.dart' show ActorId;
 import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
     show Origin;
 
@@ -172,8 +172,7 @@ enum _RepositoryVisibility {
 }
 
 /// What a recorded projection is to this build: something said, nothing
-/// said, a newer version only a newer translator reads, or bytes no
-/// version of this package reads.
+/// said, or bytes this build doesn't read.
 sealed class ProjectionRead {
   const ProjectionRead();
 }
@@ -190,23 +189,11 @@ final class ProjectionOfNothingSaid extends ProjectionRead {
   const ProjectionOfNothingSaid._();
 }
 
-/// A projection of a version newer than this package reads, written by a
-/// relay ahead of its translator.
-final class ProjectionOfNewerVersion extends ProjectionRead {
-  const ProjectionOfNewerVersion._(this.version);
-
-  /// The version the projection names.
-  final int version;
-
-  /// The version this package reads.
-  static int get versionRead => GitHubSaid._currentVersion;
-}
-
-/// Bytes no version of this package reads: not a projection, one of an
-/// older version, or one of this version whose fields don't have its shape.
-/// Every event and kind a projection names is one this package's relay
-/// writes, and writing a new one is a new version, so an unknown case at
-/// this version is malformed too.
+/// Bytes this build doesn't read: [GitHubSaid.deliveryUnreadable], made
+/// for an authentic delivery it couldn't read; or not a projection, one of
+/// another version, or one of this version whose fields don't have its
+/// shape, which, since the relay translates the projection it has just
+/// made, is a bug in this build.
 final class ProjectionUnreadable extends ProjectionRead {
   const ProjectionUnreadable._();
 }
@@ -228,14 +215,22 @@ final class GitHubSaid {
   });
 
   /// The projection the relay records for a delivery's raw [body]: this
-  /// read from it, or [nothingSaid] when the body is some other event or
-  /// one this can't read.
+  /// read from it, [nothingSaid] when the body is some other event, or
+  /// [deliveryUnreadable] when this can't read the body, or it has the
+  /// shape of something said but a field of it doesn't.
   static JsonObject projectionOf(Uint8List body) {
+    final JsonObject delivery;
     try {
-      final said = _fromDelivery(JsonObject.decode(utf8.decode(body)));
-      return said?.toProjection() ?? nothingSaid;
+      delivery = JsonObject.decodeReplacingNonInterchangeCharacters(
+        utf8.decode(body),
+      );
     } on FormatException {
-      return nothingSaid;
+      return deliveryUnreadable;
+    }
+    try {
+      return _fromDelivery(delivery)?.toProjection() ?? nothingSaid;
+    } on FormatException {
+      return deliveryUnreadable;
     }
   }
 
@@ -243,8 +238,22 @@ final class GitHubSaid {
   /// The relay records it all the same, since a 2xx means recorded.
   static final nothingSaid = JsonObject.of({_version: _currentVersion});
 
+  /// The projection of an authentic delivery whose body isn't JSON this
+  /// can read, such as a form-encoded one, or that has the shape of
+  /// something said with a field that isn't. Recorded rather than refused,
+  /// since GitHub would send the same bytes again, and translated as
+  /// unreadable, so the docking station decides it rather than taking it
+  /// for an event that says nothing.
+  static final deliveryUnreadable = JsonObject.of({
+    _version: _currentVersion,
+    _unreadable: true,
+  });
+
   /// The key that holds a projection's version.
   static const _version = 'github_said';
+
+  /// The key that marks [deliveryUnreadable].
+  static const _unreadable = 'unreadable';
 
   /// The version this writes and reads: 3, where the author's account
   /// type is kept beside its id.
@@ -260,8 +269,9 @@ final class GitHubSaid {
     } on FormatException {
       return const ProjectionUnreadable._();
     }
-    if (version > _currentVersion) return ProjectionOfNewerVersion._(version);
-    if (version < _currentVersion) return const ProjectionUnreadable._();
+    if (version != _currentVersion || json.has(_unreadable)) {
+      return const ProjectionUnreadable._();
+    }
     try {
       return switch (_fromProjection(json)) {
         final said? => ProjectionOfSomethingSaid._(said),
@@ -331,68 +341,47 @@ final class GitHubSaid {
     final action = name == null ? null : _Action.parse(name);
     final repo = json.objectOrNull('repository');
     if (action == null || repo == null) return null;
-    final fullName = _repository(repo.string('full_name'));
-    final kind = _kindOf(repo);
-    final apiRepository = _apiRepository('repository.url', repo.string('url'));
-    switch ((
+    final found = switch ((
       action,
       json.objectOrNull('comment'),
       json.objectOrNull('issue'),
       json.objectOrNull('pull_request'),
       json.has('review'),
     )) {
-      case (_Action.created, final comment?, final issue?, null, false):
-        return GitHubSaid._(
-          event: GitHubSaidEvent.issueCommentCreated,
-          id: comment.integer('id'),
-          repository: fullName,
-          apiRepository: apiRepository,
-          number: issue.integer('number'),
-          author: _author(comment),
-          authorType: _authorType(comment),
-          title: null,
-          body: comment.stringOrNull('body') ?? '',
-          kind: kind,
-        );
-      case (_Action.opened, null, final issue?, null, false):
-        return _opened(
-          GitHubSaidEvent.issuesOpened,
-          fullName,
-          apiRepository,
-          kind,
-          issue,
-        );
-      case (_Action.opened, null, null, final pull?, false):
-        return _opened(
-          GitHubSaidEvent.pullRequestOpened,
-          fullName,
-          apiRepository,
-          kind,
-          pull,
-        );
-      default:
-        return null;
-    }
-  }
-
-  static GitHubSaid _opened(
-    GitHubSaidEvent event,
-    GitHubRepository fullName,
-    GitHubApiRepository apiRepository,
-    ConversationKind kind,
-    JsonObject opened,
-  ) {
+      (_Action.created, final comment?, final issue?, null, false) => (
+        GitHubSaidEvent.issueCommentCreated,
+        comment,
+        issue,
+      ),
+      (_Action.opened, null, final issue?, null, false) => (
+        GitHubSaidEvent.issuesOpened,
+        issue,
+        issue,
+      ),
+      (_Action.opened, null, null, final pull?, false) => (
+        GitHubSaidEvent.pullRequestOpened,
+        pull,
+        pull,
+      ),
+      _ => null,
+    };
+    if (found == null) return null;
+    final (event, written, numbered) = found;
     return GitHubSaid._(
       event: event,
-      id: opened.integer('id'),
-      repository: fullName,
-      apiRepository: apiRepository,
-      number: opened.integer('number'),
-      author: _author(opened),
-      authorType: _authorType(opened),
-      title: opened.string('title'),
-      body: opened.stringOrNull('body') ?? '',
-      kind: kind,
+      id: written.integer('id'),
+      repository: _repository(repo.string('full_name')),
+      apiRepository: _apiRepository('repository.url', repo.string('url')),
+      number: numbered.integer('number'),
+      author: _author(written),
+      authorType: _authorType(written),
+      title: switch (event) {
+        GitHubSaidEvent.issueCommentCreated => null,
+        GitHubSaidEvent.issuesOpened ||
+        GitHubSaidEvent.pullRequestOpened => written.string('title'),
+      },
+      body: written.stringOrNull('body') ?? '',
+      kind: _kindOf(repo),
     );
   }
 
