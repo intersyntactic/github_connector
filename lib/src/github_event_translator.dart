@@ -1,5 +1,5 @@
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
-    show AddressInExternalSystem, PostsUnderWebAddress, UserSaid;
+    show AddressInExternalSystem, PostsUnderWebAddress, ReceivedText, UserSaid;
 import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart';
 import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
     show AddressPrefix, PathPrefix;
@@ -214,7 +214,7 @@ final class GitHubEventTranslator implements TranslatesRelayedEvents {
       node: UserSaid(
         author: said.author.actor,
         source: said.source,
-        text: text,
+        text: ReceivedText.withBadCharactersReplaced(text),
       ),
     );
   }

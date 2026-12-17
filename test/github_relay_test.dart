@@ -7,7 +7,7 @@ import 'package:is_content_id/is_content_id.dart' show ObjectId;
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
     show ConversationKind;
 import 'package:is_github_relay/is_github_relay.dart';
-import 'package:is_logbook_format/is_logbook_format.dart' show Kind;
+import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart' show Kind;
 import 'package:is_relay/is_relay.dart';
 import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart'
     show EntryRead, MessageSaid, RelayedDelivery, Translated;
@@ -150,6 +150,15 @@ void main() {
       final recorded = jsonEncode(projection);
       expect(recorded, isNot(contains('example.com')));
       expect(recorded, isNot(contains('never recorded')));
+    });
+
+    test('records a lone surrogate in a signed body as U+FFFD', () {
+      final signed = utf8.encode(
+        utf8.decode(issueOpened).replaceFirst('"details"', r'"a\ud800b"'),
+      );
+      expect(utf8.decode(signed), contains(r'\ud800'));
+      final projection = (verdict(signed) as RecordProjection).projection;
+      expect(projection.string('body'), 'a\u{FFFD}b');
     });
 
     test('takes the digest in upper case', () {

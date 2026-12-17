@@ -71,7 +71,7 @@ String describe(Object event) => switch (event) {
       byAPerson.name,
       node.author.value,
       node.source.value,
-      node.text,
+      node.text.text,
     ].join(' | '),
   _ => event.runtimeType.toString(),
 };
@@ -149,7 +149,7 @@ void main() {
     expect(said.containingAddress?.value, 'github:enspyrco/intersyntactic');
     expect(said.key.value, 'issue_comment.created:3500000001');
     expect(said.from.value, 'github:$person');
-    expect(said.node.text, 'Can you look at the failing build?');
+    expect(said.node.text.text, 'Can you look at the failing build?');
     expect(
       said.node.source.value,
       'enspyrco/intersyntactic/issues/comments/3500000001',
@@ -197,13 +197,13 @@ void main() {
       'github:enspyrco/intersyntactic#9',
     );
     expect(said.key.value, 'issues.opened:3000000009');
-    expect(said.node.text, 'Crash on start\n\nSteps to reproduce.');
+    expect(said.node.text.text, 'Crash on start\n\nSteps to reproduce.');
   });
 
   test('a new pull request is said, its title alone when it has no body', () {
     final said = translate(opened('pull_request', body: null)) as MessageSaid;
     expect(said.key.value, 'pull_request.opened:3000000009');
-    expect(said.node.text, 'Crash on start');
+    expect(said.node.text.text, 'Crash on start');
     expect(
       admits(
         said.postEndpoint!,
@@ -338,6 +338,27 @@ void main() {
       jsonEncode(GitHubSaid.projectionOf(utf8.encode(twice))),
       jsonEncode(GitHubSaid.deliveryUnreadable),
     );
+  });
+
+  test('a character JSON should not carry is said as U+FFFD', () {
+    // Raw U+FDD0 in the UTF-8, the same escaped, and a lone surrogate,
+    // which UTF-8 can't carry, so it only arrives escaped.
+    for (final (written, said) in [
+      ('a\u{FDD0}b', 'a\u{FFFD}b'),
+      (r'a﷐b', 'a\u{FFFD}b'),
+      (r'a\ud800b', 'a\u{FFFD}b'),
+      (r'😀', '\u{1F600}'),
+    ]) {
+      final delivery = jsonEncode(issueComment()).replaceFirst(
+        '"body":"Can you look at the failing build?"',
+        '"body":"$written"',
+      );
+      expect(delivery, contains(written));
+      final event = translateBytes(
+        utf8.encode(jsonEncode(GitHubSaid.projectionOf(utf8.encode(delivery)))),
+      );
+      expect((event as MessageSaid).node.text.text, said, reason: written);
+    }
   });
 
   test('a body the relay could not read translates as unreadable', () {
@@ -664,8 +685,8 @@ void main() {
     });
 
     test('the message is the title, then the body', () {
-      expect(openedWith('t', 'b').node.text, 't\n\nb');
-      expect(openedWith('t', '').node.text, 't');
+      expect(openedWith('t', 'b').node.text.text, 't\n\nb');
+      expect(openedWith('t', '').node.text.text, 't');
     });
   });
 }

@@ -10,7 +10,7 @@ import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
     show ConversationKind, SourceMessageId;
 import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart'
     show EventKey;
-import 'package:is_shapes/is_shapes.dart' show ActorId;
+import 'package:is_node_vocabulary/is_node_vocabulary.dart' show ActorId;
 import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
     show Origin;
 
@@ -219,7 +219,9 @@ final class GitHubSaid {
   static JsonObject projectionOf(Uint8List body) {
     final JsonObject delivery;
     try {
-      delivery = JsonObject.decode(utf8.decode(body));
+      delivery = JsonObject.decodeReplacingNonInterchangeCharacters(
+        utf8.decode(body),
+      );
     } on FormatException {
       return deliveryUnreadable;
     }
