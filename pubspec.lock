@@ -45,10 +45,10 @@ packages:
     dependency: "direct main"
     description:
       name: checked_json
-      sha256: "6badb435661b299a362fac8635db279798c823c8dfbf80cdc5ead46fcdd080eb"
+      sha256: "15c3884f6bc7517623f53cfc4c37f9038b2955a8dac732eaa28ecc5231b339de"
       url: "https://pub.dev"
     source: hosted
-    version: "0.7.5"
+    version: "0.7.6"
   cli_config:
     dependency: transitive
     description:
@@ -165,10 +165,10 @@ packages:
     dependency: "direct main"
     description:
       name: is_conversation_vocabulary
-      sha256: "1da23ff270f295260ca19133548b6aab83bf1bbda109f2a7e47cc3d03ef1e286"
+      sha256: "45f0371b302e7c93833d35088b9c01fc6025dc68d602d694f9c21ac8eca005bd"
       url: "https://pub.dev"
     source: hosted
-    version: "0.13.0"
+    version: "0.13.1"
   is_logbook_client:
     dependency: transitive
     description:
@@ -245,10 +245,10 @@ packages:
     dependency: transitive
     description:
       name: is_web_request_vocabulary
-      sha256: "11e4e15a6aeb62bf6d9a3a46cd5b7f4196eb746f40f0083da3a5b8423557bd81"
+      sha256: a4a9d8d9d48f54dd22ec662597b714dfc9f9ee0b2bbd6e0a59b2cc9e4da74fb1
       url: "https://pub.dev"
     source: hosted
-    version: "0.12.0"
+    version: "0.12.1"
   lints:
     dependency: "direct dev"
     description:

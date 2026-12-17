@@ -21,7 +21,7 @@
 - **Breaking:** `bin/github_relay.dart` needs `GITHUB_AGENT_USER_ID`,
   `GITHUB_AGENT_APP_SLUG` and `GITHUB_MACHINE_USER_IDS`, each refused with
   its own message when it doesn't parse.
-- **Breaking:** on checked_json `^0.7.5`, is_node_vocabulary `^0.1.0` (in
+- **Breaking:** on checked_json `^0.7.6`, is_node_vocabulary `^0.1.0` (in
   place of is_shapes) and is_web_address_vocabulary `^0.4.2`. A
   `UserSaid`'s text is a `ReceivedText`.
 - An authentic delivery that can't be read (form-encoded, a key named
