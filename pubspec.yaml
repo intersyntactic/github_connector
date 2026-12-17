@@ -1,26 +1,11 @@
-name: is_github_relay
-description: >-
-  GitHub's part of an is_relay relay: the HMAC check of a webhook delivery,
-  the projection of it the relay records, the translator that reads that
-  projection, and the sweep that asks GitHub to redeliver what failed,
-  since GitHub never does by itself.
-version: 0.26.0
-repository: https://github.com/intersyntactic/github_relay
+name: github_connector
+description: >
+  The workspace of GitHub's connector: is_github_relay, resolved into one
+  lock.
+publish_to: none
 
 environment:
   sdk: ^3.13.0
 
-dependencies:
-  checked_json: ^0.7.6
-  crypto: ^3.0.3
-  is_conversation_vocabulary: ^0.13.0
-  is_relay: ^0.22.0
-  is_node_vocabulary: ^0.1.0
-  is_relayed_event_vocabulary: ^0.11.0
-  is_web_address_vocabulary: ^0.4.2
-
-dev_dependencies:
-  is_content_id: ^0.2.1
-  is_logbook_vocabulary: ^0.11.0
-  lints: ^6.1.0
-  test: ^1.33.0
+workspace:
+  - packages/relay

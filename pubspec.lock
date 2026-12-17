@@ -42,7 +42,7 @@ packages:
     source: hosted
     version: "2.1.2"
   checked_json:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: checked_json
       sha256: "15c3884f6bc7517623f53cfc4c37f9038b2955a8dac732eaa28ecc5231b339de"
@@ -90,7 +90,7 @@ packages:
     source: hosted
     version: "1.16.2"
   crypto:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: crypto
       sha256: e3626ae6270383c9e3a549f34c9e4cd26c09ae6a9adaab2bf4737a00340efdc4
@@ -154,7 +154,7 @@ packages:
     source: hosted
     version: "1.1.0"
   is_content_id:
-    dependency: "direct dev"
+    dependency: transitive
     description:
       name: is_content_id
       sha256: beef1b2cfd43dc6b1a938e0313b7fa1362bf985a8dd5153acae7133e12b532be
@@ -162,7 +162,7 @@ packages:
     source: hosted
     version: "0.2.1"
   is_conversation_vocabulary:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: is_conversation_vocabulary
       sha256: "45f0371b302e7c93833d35088b9c01fc6025dc68d602d694f9c21ac8eca005bd"
@@ -178,7 +178,7 @@ packages:
     source: hosted
     version: "0.16.0"
   is_logbook_vocabulary:
-    dependency: "direct dev"
+    dependency: transitive
     description:
       name: is_logbook_vocabulary
       sha256: "651f2fd21c0dc868b165ceede7846136ae3a03f8b923e532e7ab56983014cbd1"
@@ -194,7 +194,7 @@ packages:
     source: hosted
     version: "0.8.0"
   is_node_vocabulary:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: is_node_vocabulary
       sha256: "1b4dc782228a9224ba6cf8c6ce9ba8853cd49ace57f153b2a93c4a13ecc664d3"
@@ -210,7 +210,7 @@ packages:
     source: hosted
     version: "0.5.0"
   is_relay:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: is_relay
       sha256: "84b7790e588ba8dbc83af92bd6186b6dc7e82442a10cb440ea5d7471e6aa93a7"
@@ -218,7 +218,7 @@ packages:
     source: hosted
     version: "0.22.0"
   is_relayed_event_vocabulary:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: is_relayed_event_vocabulary
       sha256: "748dbc9fbec32c3808474480eeee94aa9c28febc973a48c56aba60dc7687b03b"
@@ -234,7 +234,7 @@ packages:
     source: hosted
     version: "0.1.4"
   is_web_address_vocabulary:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: is_web_address_vocabulary
       sha256: "33a39162ed0973b2c44b7bedca3c84c1c5b7df0d029e30ecca063bd87d564f09"
@@ -250,7 +250,7 @@ packages:
     source: hosted
     version: "0.12.1"
   lints:
-    dependency: "direct dev"
+    dependency: transitive
     description:
       name: lints
       sha256: "12f842a479589fea194fe5c5a3095abc7be0c1f2ddfa9a0e76aed1dbd26a87df"
@@ -418,7 +418,7 @@ packages:
     source: hosted
     version: "1.2.2"
   test:
-    dependency: "direct dev"
+    dependency: transitive
     description:
       name: test
       sha256: "44b2fccf4407bcdb5e105c064c5d6b5e2a640c87761f8b03cdce8cf532d98cfa"

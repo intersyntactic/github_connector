@@ -31,6 +31,8 @@
   answered 2xx, not taken for an event that says nothing.
 - A lone surrogate or noncharacter in a delivery's strings is read as
   U+FFFD, raw or escaped, rather than making the delivery unreadable.
+- The repo is now `github_connector`, a pub workspace: this package is
+  `packages/relay/`, with the lock at the repo root.
 - Locks is_relay 0.22.0, is_logbook_client 0.16.0 and
   is_logbook_vocabulary 0.11.0.
 
