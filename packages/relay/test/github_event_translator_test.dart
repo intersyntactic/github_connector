@@ -4,7 +4,6 @@ import 'dart:typed_data';
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
 import 'package:is_github_relay/is_github_relay.dart';
 import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart';
-import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart';
 import 'package:test/test.dart';
 
 final agent = GitHubUserId.parse(260000001)!;
@@ -61,11 +60,7 @@ String describe(Object event) => switch (event) {
       addressInExternalSystem.value,
       containingAddress?.value,
       addressedTo?.value,
-      switch (postEndpoint) {
-        PostsUnderWebAddress(:final prefix) =>
-          '${prefix.origin}${prefix.pathPrefix}',
-        final other => '$other',
-      },
+      postEndpoint == null ? null : pinsOf(postEndpoint),
       conversationKind.wire,
       forTheAgent.name,
       byAPerson.name,
@@ -130,14 +125,13 @@ Map<String, Object?> opened(
   'sender': user(by),
 };
 
-bool admits(PostEndpoint endpoint, String origin, String path) =>
-    switch (endpoint) {
-      PostsUnderWebAddress() => endpoint.admitsAddress(
-        Origin.parse(origin)!,
-        WebPath.parse(path)!,
-      ),
-      PostsWithPinnedBodyFields() || PostsThroughDriverToAddress() => false,
-    };
+/// [endpoint]'s platform and pins, in pin-name order, as one line.
+String pinsOf(PostEndpoint endpoint) => [
+  endpoint.platform.value,
+  for (final (name, value) in endpoint.pins.toList()
+    ..sort((a, b) => a.$1.compareTo(b.$1)))
+    '$name=$value',
+].join(' ');
 
 void main() {
   test('a new comment is said in its issue, inside its repository', () {
@@ -157,28 +151,11 @@ void main() {
     expect(said.addressedTo, isNull);
   });
 
-  test("the agent's posts go to the thread's own issue and nowhere else", () {
+  test("the agent's posts are pinned to the thread's own issue", () {
     final endpoint = (translate(issueComment()) as MessageSaid).postEndpoint!;
-    const api = 'https://api.github.com';
     expect(
-      admits(endpoint, api, '/repos/enspyrco/intersyntactic/issues/7/comments'),
-      isTrue,
-    );
-    expect(
-      admits(endpoint, api, '/repos/enspyrco/intersyntactic/issues/8/comments'),
-      isFalse,
-    );
-    expect(
-      admits(endpoint, api, '/repos/enspyrco/other/issues/7/comments'),
-      isFalse,
-    );
-    expect(
-      admits(
-        endpoint,
-        'https://example.com',
-        '/repos/enspyrco/intersyntactic/issues/7/comments',
-      ),
-      isFalse,
+      pinsOf(endpoint),
+      'github issue_number=7 owner=enspyrco repo=intersyntactic',
     );
   });
 
@@ -205,12 +182,8 @@ void main() {
     expect(said.key.value, 'pull_request.opened:3000000009');
     expect(said.node.text.text, 'Crash on start');
     expect(
-      admits(
-        said.postEndpoint!,
-        'https://api.github.com',
-        '/repos/enspyrco/intersyntactic/issues/9/comments',
-      ),
-      isTrue,
+      pinsOf(said.postEndpoint!),
+      'github issue_number=9 owner=enspyrco repo=intersyntactic',
     );
   });
 

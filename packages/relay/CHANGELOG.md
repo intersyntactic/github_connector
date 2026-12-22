@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.28.0
+
+- **Breaking:** on is_conversation_vocabulary `^0.16.0` (r5). A said
+  event's `postEndpoint` is a `PostEndpoint` on platform `github` pinning
+  `owner`, `repo` and `issue_number`, the path parameters of GitHub's
+  create-a-comment endpoint. The API's origin is no longer taken from the
+  delivery: it is a literal in the post shape.
+- New: `githubPlatform`, the pins and `githubPostEndpoint`, exported from
+  `src/github_post_endpoint.dart`.
+
 ## 0.27.0
 
 - **Breaking:** on is_relay `^0.23.0`, is_relayed_event_vocabulary

@@ -1,10 +1,9 @@
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
-    show AddressInExternalSystem, PostsUnderWebAddress, ReceivedText, UserSaid;
+    show AddressInExternalSystem, ReceivedText, UserSaid;
 import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart';
-import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
-    show AddressPrefix, PathPrefix;
 
 import 'github_delivery_check.dart' show githubEventSource;
+import 'github_post_endpoint.dart' show githubPlatform, githubPostEndpoint;
 import 'github_said.dart'
     show
         GitHubAccountType,
@@ -194,19 +193,20 @@ final class GitHubEventTranslator implements TranslatesRelayedEvents {
     WhetherForTheAgent forTheAgent,
     WhetherSaidByAPerson byAPerson,
   ) {
-    final GitHubSaid(:repository, :number, :apiRepository, :text) = said;
-    final address = AddressInExternalSystem.parse('github:$repository#$number');
-    final thread = PathPrefix.parse('${apiRepository.path}/issues/$number/');
-    if (address == null || thread == null || text.trim().isEmpty) {
+    final GitHubSaid(:repository, :number, :text) = said;
+    final address = AddressInExternalSystem.parse(
+      '$githubPlatform:$repository#$number',
+    );
+    if (address == null || text.trim().isEmpty) {
       return null;
     }
     return MessageSaid(
       addressInExternalSystem: address,
-      containingAddress: AddressInExternalSystem.parse('github:$repository'),
-      addressedTo: null,
-      postEndpoint: PostsUnderWebAddress(
-        AddressPrefix.of(apiRepository.origin, thread),
+      containingAddress: AddressInExternalSystem.parse(
+        '$githubPlatform:$repository',
       ),
+      addressedTo: null,
+      postEndpoint: githubPostEndpoint(repository, number),
       conversationKind: said.kind,
       forTheAgent: forTheAgent,
       byAPerson: byAPerson,
