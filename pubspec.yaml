@@ -9,3 +9,21 @@ environment:
 
 workspace:
   - packages/relay
+
+# r5, until these are published:
+# https://github.com/intersyntactic/relayed_event_vocabulary/pull/18,
+# https://github.com/intersyntactic/node_vocabulary/pull/38 and
+# is_conversation_vocabulary 0.17.0.
+dependency_overrides:
+  is_conversation_vocabulary:
+    git:
+      url: https://github.com/intersyntactic/conversation_vocabulary.git
+      ref: 9c58691761b27fbde94db5cc3be4644a97fea4f0
+  is_node_vocabulary:
+    git:
+      url: https://github.com/intersyntactic/node_vocabulary.git
+      ref: b72c08e2b372c36e44e9b1444f9ef4c65dcf799b
+  is_relayed_event_vocabulary:
+    git:
+      url: https://github.com/intersyntactic/relayed_event_vocabulary.git
+      ref: d5800d164a02b5296dd8f41d1b27a85bfc09d879

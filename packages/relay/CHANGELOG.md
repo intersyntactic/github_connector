@@ -2,11 +2,17 @@
 
 ## 0.28.0
 
-- **Breaking:** on is_conversation_vocabulary `^0.16.0` (r5). A said
-  event's `postEndpoint` is a `PostEndpoint` on platform `github` pinning
-  `owner`, `repo` and `issue_number`, the path parameters of GitHub's
-  create-a-comment endpoint. The API's origin is no longer taken from the
-  delivery: it is a literal in the post shape.
+- **Breaking:** r5, on is_conversation_vocabulary `^0.17.0`,
+  is_relayed_event_vocabulary `^0.13.0` and is_node_vocabulary `^0.1.1`.
+  A delivery is recorded as one `github-event` entry per translated event,
+  translation format 5, with no delivery head and no time received.
+- **Breaking:** a said event's `postEndpoint` is a `PostEndpoint` on
+  platform `github` pinning `owner`, `repo` and `issue_number`, the path
+  parameters of GitHub's create-a-comment endpoint. The API's origin is no
+  longer taken from the delivery: it is a literal in the post shape.
+- `githubEventSource` is made from `githubPlatform`, so every address,
+  actor and endpoint the relay vouches for names the one platform its
+  entries are recorded under.
 - New: `githubPlatform`, the pins and `githubPostEndpoint`, exported from
   `src/github_post_endpoint.dart`.
 
