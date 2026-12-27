@@ -9,9 +9,17 @@
   and no time received. A delivery with no event in it, such as a push,
   records no entry and is answered 200.
 - **Breaking:** the relay needs `RAW_DELIVERIES_ROOT`, an existing folder
-  of mode 0700 or tighter for it alone. Each delivery's projection, never
-  its body, is kept there for 30 days under the sha256 its entries name,
-  and the relay won't start without it.
+  of mode 0700 or tighter for it alone: anything in it that isn't a day
+  folder is deleted at start. Each delivery's projection, never its body,
+  is kept there under the sha256 its entries name, until the first
+  delivery or start 30 days after its day. The relay won't start without
+  it.
+- **Breaking:** a delivery that can't be read writes no entry and is
+  answered 200, so it survives only in the raw store.
+- **Breaking:** a delivery whose `repository.url` isn't on
+  `https://api.github.com` is nothing to admit (`githubApiOrigin`), since
+  a post's pins name no host and would aim it at the same owner, repo and
+  number there.
 - **Breaking:** a said event's `postEndpoint` is a `PostEndpoint` on
   platform `github` pinning `owner`, `repo` and `issue_number`, the path
   parameters of GitHub's create-a-comment endpoint. The API's origin is no

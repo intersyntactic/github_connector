@@ -3,7 +3,8 @@ import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
 import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart';
 
 import 'github_delivery_check.dart' show githubEventSource;
-import 'github_post_endpoint.dart' show githubPlatform, githubPostEndpoint;
+import 'github_post_endpoint.dart'
+    show githubApiOrigin, githubPlatform, githubPostEndpoint;
 import 'github_said.dart'
     show
         GitHubAccountType,
@@ -193,7 +194,8 @@ final class GitHubEventTranslator implements TranslatesRelayedEvents {
     WhetherForTheAgent forTheAgent,
     WhetherSaidByAPerson byAPerson,
   ) {
-    final GitHubSaid(:repository, :number, :text) = said;
+    final GitHubSaid(:repository, :number, :apiRepository, :text) = said;
+    if (apiRepository.origin != githubApiOrigin) return null;
     final address = AddressInExternalSystem.parse(
       '$githubPlatform:$repository#$number',
     );

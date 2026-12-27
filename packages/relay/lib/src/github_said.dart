@@ -250,8 +250,8 @@ final class GitHubSaid {
   /// can read, such as a form-encoded one, or that has the shape of
   /// something said with a field that isn't. Recorded rather than refused,
   /// since GitHub would send the same bytes again, and translated as
-  /// unreadable, so the docking station decides it rather than taking it
-  /// for an event that says nothing.
+  /// unreadable, which writes no entry: it is answered 2xx and survives
+  /// only in the relay's raw store.
   static final deliveryUnreadable = JsonObject.of({
     _version: _currentVersion,
     _unreadable: true,

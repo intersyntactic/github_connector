@@ -3,6 +3,8 @@ library;
 
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart'
     show PinName, PlatformName, PostEndpoint;
+import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
+    show Origin;
 
 import 'github_said.dart' show GitHubRepository;
 
@@ -20,9 +22,16 @@ final githubRepoPin = PinName.parse('repo')!;
 /// A pull request's comments are its issue's, under the same number.
 final githubIssueNumberPin = PinName.parse('issue_number')!;
 
+/// The one API origin the agent posts to, the literal base of GitHub's post
+/// shapes. A delivery naming its repository on any other host, such as a
+/// GitHub Enterprise Server, is not admitted, since its pins would aim a
+/// post at the same owner, repo and number here.
+final githubApiOrigin = Origin.parse('https://api.github.com')!;
+
 /// Where a post into issue or pull request [number] of [repository] goes.
-/// The API's origin is no pin: it is a literal in the post shape, so a
-/// delivery can't name another host for the agent to post to.
+/// The API's origin is no pin: it is [githubApiOrigin], a literal in the
+/// post shape, so a delivery can't name another host for the agent to post
+/// to.
 PostEndpoint githubPostEndpoint(GitHubRepository repository, int number) {
   final (owner, repo) = repository.ownerAndName;
   return PostEndpoint.of(githubPlatform, {

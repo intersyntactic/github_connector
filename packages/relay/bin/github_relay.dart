@@ -19,8 +19,10 @@
 ///   RAW_DELIVERIES_ROOT=/var/...   an existing folder, mode 0700 or tighter,
 ///                                  for this relay alone and outside the
 ///                                  logbook and its backups: each delivery's
-///                                  projection is kept there 30 days, and
-///                                  anything else in it is deleted
+///                                  projection is kept there; a day's
+///                                  folder is deleted at the first delivery
+///                                  or start 30 days after it, and anything
+///                                  else in the folder is deleted at start
 ///   PORT=8080                      optional
 ///   HOST=127.0.0.1                 optional; loopback, for a proxy on this
 ///                                  machine.

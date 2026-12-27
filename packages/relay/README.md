@@ -3,8 +3,12 @@
 GitHub's part of an [is_relay](https://pub.dev/packages/is_relay) relay.
 is_relay's `RelayServer.projecting` takes each webhook delivery, runs this
 package's check against the raw bytes, translates the projection of every
-authentic one with this package's translator, records both in one
-`github-event` entry, and answers 2xx only after that write. Readers get
+authentic one with this package's translator, records each translated
+event as a `github-event` entry, and answers 2xx only after those writes.
+It keeps the projection, never the body, outside the logbook in the
+folder `RAW_DELIVERIES_ROOT` names, under the sha256 its entries name. A
+delivery with no event in it, or one that can't be read, writes no entry
+and is answered 2xx all the same; its projection is the only trace. Readers get
 deliveries from the logbook; nothing is pushed to anyone. See is_relay's
 [DESIGN.md](https://github.com/intersyntactic/relay/blob/main/DESIGN.md)
 for why.
@@ -32,12 +36,14 @@ This package supplies:
   commit authors' email addresses, are never stored.
 - **`GitHubEventTranslator`**: what each projection is in the docking
   station's terms, `MessageSaid` or nothing to admit. The relay runs it on
-  the projection it has just made and records the translation in the same
-  entry, so the docking station reads translations and never parses what
-  GitHub sent. Like every translator, it remembers nothing between
+  the projection it has just made and records each event it translates,
+  so the docking station reads translations and never parses what GitHub
+  sent. A delivery whose repository isn't on `https://api.github.com` is
+  nothing to admit, since a post's pins name no host. Like every translator, it remembers nothing between
   deliveries: each delivery names its repository, thread, author and text.
-  The unreadable projection is `Unreadable`, so the docking station
-  decides it rather than taking it for an event that says nothing. So is
+  The unreadable projection is `Unreadable`, which the relay records no
+  entry for: it is answered 2xx, never redelivered, and survives only in
+  the raw store. So is
   any other projection it can't read (another version, a raw body, fields
   without its version's shape), which the relay and translator, built
   together, should never produce. Recording less is for good: an event the
@@ -123,7 +129,7 @@ together. A translation is final once recorded: a release that changes
 what the translator says, or what the relay records, changes it only for
 deliveries from then on, and the docking station decides each entry by
 what it holds. A change to the entry's own format
-(is_relayed_event_vocabulary's head format) starts a fresh logbook
+(is_relayed_event_vocabulary's translation format) starts a fresh logbook
 lifetime:
 
 1. Stop the old relay. GitHub then marks each delivery failed, rather than

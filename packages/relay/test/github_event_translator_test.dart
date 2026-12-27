@@ -69,10 +69,10 @@ String describe(Object event) => switch (event) {
   _ => event.runtimeType.toString(),
 };
 
-Map<String, Object?> repository() => {
+Map<String, Object?> repository({String api = 'https://api.github.com'}) => {
   'id': 700000001,
   'full_name': 'enspyrco/intersyntactic',
-  'url': 'https://api.github.com/repos/enspyrco/intersyntactic',
+  'url': '$api/repos/enspyrco/intersyntactic',
   'private': false,
   'visibility': 'public',
 };
@@ -162,6 +162,13 @@ void main() {
       pinsOf(endpoint),
       'github issue_number=7 owner=enspyrco repo=intersyntactic',
     );
+  });
+
+  test('a comment on another GitHub host is not admitted, since its post '
+      "would go to api.github.com's issue of the same name", () {
+    final delivery = issueComment()
+      ..['repository'] = repository(api: 'https://ghe.example.com/api/v3');
+    expect(translate(delivery), isA<NothingToAdmit>());
   });
 
   test('a comment on a pull request is said in that pull request', () {
