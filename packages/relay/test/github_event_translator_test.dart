@@ -702,12 +702,17 @@ void main() {
     };
 
     for (final MapEntry(key: name, value: delivery) in deliveries.entries) {
-      test('$name reads back as its own platform\'s entry', () {
+      test('$name encodes and reads back as its own platform\'s entry', () {
         final event = relayedEventOf(jsonEncode(delivery));
-        final entries = encodeRelayedTranslations(
+        final entries = switch (encodeRelayedTranslations(
           event,
           translator.translate(event),
-        );
+        )) {
+          EntriesToWrite(:final entries) => entries,
+          TranslationNamesAnotherPlatform(:final item) => fail(
+            'item $item names another platform',
+          ),
+        };
         expect(entries, hasLength(1));
         for (final (kind, body) in entries) {
           expect(kind.name, 'github-event');

@@ -16,13 +16,12 @@
 ///   GITHUB_AGENT_APP_SLUG=name     the App people mention the agent by
 ///   GITHUB_MACHINE_USER_IDS=1,2    user accounts that are machines, comma
 ///                                  separated; set and empty for none
-///   RAW_DELIVERIES_ROOT=/var/...   an existing folder, mode 0700 or tighter,
-///                                  for this relay alone and outside the
-///                                  logbook and its backups: each delivery's
-///                                  projection is kept there; a day's
-///                                  folder is deleted at the first delivery
-///                                  or start 30 days after it, and anything
-///                                  else in the folder is deleted at start
+///   RAW_DELIVERIES_ROOT=/var/...   an existing folder of this user's, mode
+///                                  0700, holding only day folders, outside
+///                                  the logbook and its backups: each
+///                                  delivery's projection is kept there 30
+///                                  days, swept hourly (is_relay's
+///                                  RawDeliveriesInDayFolders)
 ///   PORT=8080                      optional
 ///   HOST=127.0.0.1                 optional; loopback, for a proxy on this
 ///                                  machine.
@@ -64,13 +63,12 @@ Future<void> main() async {
   if (machines.contains(null)) {
     return abort('GITHUB_MACHINE_USER_IDS is not a list of user ids');
   }
-  final rawRoot = env['RAW_DELIVERIES_ROOT'] ?? '';
-  if (!rawRoot.startsWith('/')) {
-    return abort('RAW_DELIVERIES_ROOT is not an absolute path');
-  }
-  final rawDeliveries = RawDeliveriesInDayFolders.open(Directory(rawRoot));
-  if (rawDeliveries == null) {
-    return abort('RAW_DELIVERIES_ROOT is not a folder of mode 0700 or tighter');
+  final RawDeliveriesInDayFolders rawDeliveries;
+  switch (RawDeliveriesInDayFolders.openFromEnvironment(env)) {
+    case Opened(:final store):
+      rawDeliveries = store;
+    case RootRefused(:final reason):
+      return abort(reason.why);
   }
   final rawPort = env['PORT'] ?? '';
   final port = rawPort.isEmpty ? 8080 : int.tryParse(rawPort);

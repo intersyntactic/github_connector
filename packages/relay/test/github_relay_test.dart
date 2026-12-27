@@ -60,7 +60,9 @@ RelayedTranslation recorded(Uint8List entry, Kind kind) =>
 final class RawStoreWatched implements KeepsRawDeliveries {
   RawStoreWatched(this._store);
 
-  final KeepsRawDeliveries _store;
+  final RawDeliveriesInDayFolders _store;
+
+  void close() => _store.close();
 
   /// Completes once a delivery's bytes are kept.
   final kept = Completer<void>();
@@ -223,7 +225,10 @@ void main() {
       logbook = await FakeLogbook.start();
       // createTemp makes the folder 0700, as the store requires.
       rawRoot = await Directory.systemTemp.createTemp('raw');
-      rawStore = RawStoreWatched(RawDeliveriesInDayFolders.open(rawRoot)!);
+      rawStore = switch (RawDeliveriesInDayFolders.open(rawRoot)) {
+        Opened(:final store) => RawStoreWatched(store),
+        RootRefused(:final reason) => fail(reason.why),
+      };
       logged = [];
       server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       url = Uri.parse('http://127.0.0.1:${server.port}/webhook/github');
@@ -243,6 +248,7 @@ void main() {
     tearDown(() async {
       await server.close(force: true);
       await logbook.stop();
+      rawStore.close();
       await rawRoot.delete(recursive: true);
     });
 

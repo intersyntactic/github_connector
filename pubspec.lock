@@ -231,8 +231,8 @@ packages:
     dependency: "direct overridden"
     description:
       path: "."
-      ref: d9869d8
-      resolved-ref: d9869d8d7d1f39c44e4db32a718eeb3ff0431fdf
+      ref: "12889bad26582b193fc1aa236b609e6227d1086e"
+      resolved-ref: "12889bad26582b193fc1aa236b609e6227d1086e"
       url: "https://github.com/intersyntactic/relay.git"
     source: git
     version: "0.25.0"
@@ -240,8 +240,8 @@ packages:
     dependency: "direct overridden"
     description:
       path: "."
-      ref: d5800d164a02b5296dd8f41d1b27a85bfc09d879
-      resolved-ref: d5800d164a02b5296dd8f41d1b27a85bfc09d879
+      ref: "5f9c4c56768f0bc438c100fa5c74b235945f1093"
+      resolved-ref: "5f9c4c56768f0bc438c100fa5c74b235945f1093"
       url: "https://github.com/intersyntactic/relayed_event_vocabulary.git"
     source: git
     version: "0.13.0"
