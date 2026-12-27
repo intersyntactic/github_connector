@@ -4,8 +4,14 @@
 
 - **Breaking:** r5, on is_conversation_vocabulary `^0.17.0`,
   is_relayed_event_vocabulary `^0.13.0` and is_node_vocabulary `^0.1.1`.
-  A delivery is recorded as one `github-event` entry per translated event,
-  translation format 5, with no delivery head and no time received.
+  On is_relay `^0.25.0`: a delivery is recorded as one `github-event`
+  entry per translated event, translation format 5, with no delivery head
+  and no time received. A delivery with no event in it, such as a push,
+  records no entry and is answered 200.
+- **Breaking:** the relay needs `RAW_DELIVERIES_ROOT`, an existing folder
+  of mode 0700 or tighter for it alone. Each delivery's projection, never
+  its body, is kept there for 30 days under the sha256 its entries name,
+  and the relay won't start without it.
 - **Breaking:** a said event's `postEndpoint` is a `PostEndpoint` on
   platform `github` pinning `owner`, `repo` and `issue_number`, the path
   parameters of GitHub's create-a-comment endpoint. The API's origin is no

@@ -228,13 +228,14 @@ packages:
     source: hosted
     version: "0.2.0"
   is_relay:
-    dependency: transitive
+    dependency: "direct overridden"
     description:
-      name: is_relay
-      sha256: "244815329f80c508e6149a998cae98403ead17efe7627e6675bc516a851c948a"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.23.0"
+      path: "."
+      ref: d9869d8
+      resolved-ref: d9869d8d7d1f39c44e4db32a718eeb3ff0431fdf
+      url: "https://github.com/intersyntactic/relay.git"
+    source: git
+    version: "0.25.0"
   is_relayed_event_vocabulary:
     dependency: "direct overridden"
     description:

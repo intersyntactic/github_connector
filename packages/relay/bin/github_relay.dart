@@ -1,6 +1,7 @@
 /// Runs the GitHub relay: checks each delivery's HMAC, projects what it
-/// says, translates the projection, records both in the logbook, and only
-/// then answers GitHub.
+/// says, translates the projection, records each translated event in the
+/// logbook, keeps the projection for 30 days outside it, and only then
+/// answers GitHub.
 ///
 /// Run behind a TLS proxy, which must time out header reads (dart:io doesn't)
 /// and must log neither headers nor bodies: GitHub signs no time, so a body
@@ -15,6 +16,11 @@
 ///   GITHUB_AGENT_APP_SLUG=name     the App people mention the agent by
 ///   GITHUB_MACHINE_USER_IDS=1,2    user accounts that are machines, comma
 ///                                  separated; set and empty for none
+///   RAW_DELIVERIES_ROOT=/var/...   an existing folder, mode 0700 or tighter,
+///                                  for this relay alone and outside the
+///                                  logbook and its backups: each delivery's
+///                                  projection is kept there 30 days, and
+///                                  anything else in it is deleted
 ///   PORT=8080                      optional
 ///   HOST=127.0.0.1                 optional; loopback, for a proxy on this
 ///                                  machine.
@@ -56,6 +62,14 @@ Future<void> main() async {
   if (machines.contains(null)) {
     return abort('GITHUB_MACHINE_USER_IDS is not a list of user ids');
   }
+  final rawRoot = env['RAW_DELIVERIES_ROOT'] ?? '';
+  if (!rawRoot.startsWith('/')) {
+    return abort('RAW_DELIVERIES_ROOT is not an absolute path');
+  }
+  final rawDeliveries = RawDeliveriesInDayFolders.open(Directory(rawRoot));
+  if (rawDeliveries == null) {
+    return abort('RAW_DELIVERIES_ROOT is not a folder of mode 0700 or tighter');
+  }
   final rawPort = env['PORT'] ?? '';
   final port = rawPort.isEmpty ? 8080 : int.tryParse(rawPort);
   if (port == null || port < 1 || port > 65535) {
@@ -75,6 +89,7 @@ Future<void> main() async {
       machineAccounts: machines.nonNulls.toSet(),
     ),
     logbook: logbook,
+    rawDeliveries: rawDeliveries,
     path: githubRelayPath,
     budget: githubRelayBudget,
     maxBodyBytes: githubMaxBodyBytes,

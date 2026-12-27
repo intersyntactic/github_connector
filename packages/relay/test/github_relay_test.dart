@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -10,7 +11,7 @@ import 'package:is_github_relay/is_github_relay.dart';
 import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart' show Kind;
 import 'package:is_relay/is_relay.dart';
 import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart'
-    show EntryRead, MessageSaid, RelayedDelivery, Translated;
+    show EntryRead, MessageSaid, RelayedEvent, RelayedTranslation;
 import 'package:test/test.dart';
 
 import 'support/fake_logbook.dart';
@@ -46,17 +47,37 @@ final issueOpened = body({
   'sender': {'id': 1144884, 'email': 'someone@example.com'},
 });
 
-/// The delivery the relay recorded in [entry], failing the test unless it
-/// reads as one.
-RelayedDelivery recorded(Uint8List entry, Kind kind) =>
-    switch (RelayedDelivery.read(ObjectId.of(entry), kind, entry)) {
+/// The translated event the relay recorded in [entry], failing the test
+/// unless it reads as one.
+RelayedTranslation recorded(Uint8List entry, Kind kind) =>
+    switch (RelayedTranslation.read(ObjectId.of(entry), kind, entry)) {
       EntryRead(:final value) => value,
       final other => fail('not read: $other'),
     };
 
-/// The evidence the relay recorded for a delivery, read back as JSON.
-JsonObject recordedJson(Uint8List entry, Kind kind) =>
-    JsonObject.decode(utf8.decode(recorded(entry, kind).event.bytes));
+/// The relay's raw store, which says when it has kept its first delivery:
+/// the relay keeps bytes beside its answer, not before it.
+final class RawStoreWatched implements KeepsRawDeliveries {
+  RawStoreWatched(this._store);
+
+  final KeepsRawDeliveries _store;
+
+  /// Completes once a delivery's bytes are kept.
+  final kept = Completer<void>();
+
+  @override
+  Future<void> keep(RelayedEvent event) async {
+    await _store.keep(event);
+    if (!kept.isCompleted) kept.complete();
+  }
+}
+
+/// Each file the raw store under [root] keeps, by its name, the sha256 of
+/// its bytes.
+Map<String, Uint8List> keptUnder(Directory root) => {
+  for (final file in root.listSync(recursive: true).whereType<File>())
+    file.uri.pathSegments.last: file.readAsBytesSync(),
+};
 
 final translator = GitHubEventTranslator(
   agent: GitHubUserId.parse(260000001)!,
@@ -193,11 +214,16 @@ void main() {
   group('the relay, end to end', () {
     late HttpServer server;
     late FakeLogbook logbook;
+    late Directory rawRoot;
+    late RawStoreWatched rawStore;
     late List<String> logged;
     late Uri url;
 
     setUp(() async {
       logbook = await FakeLogbook.start();
+      // createTemp makes the folder 0700, as the store requires.
+      rawRoot = await Directory.systemTemp.createTemp('raw');
+      rawStore = RawStoreWatched(RawDeliveriesInDayFolders.open(rawRoot)!);
       logged = [];
       server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       url = Uri.parse('http://127.0.0.1:${server.port}/webhook/github');
@@ -205,6 +231,7 @@ void main() {
         check: check,
         translator: translator,
         logbook: logbook.socket,
+        rawDeliveries: rawStore,
         path: githubRelayPath,
         budget: githubRelayBudget,
         maxBodyBytes: githubMaxBodyBytes,
@@ -216,6 +243,7 @@ void main() {
     tearDown(() async {
       await server.close(force: true);
       await logbook.stop();
+      await rawRoot.delete(recursive: true);
     });
 
     Future<int> post(List<int> b, Map<String, String> h) async {
@@ -235,62 +263,67 @@ void main() {
       }
     }
 
-    test('records the projection as github-event, then answers 200', () async {
-      final status = await post(issueOpened, {
-        'X-Hub-Signature-256': signatureOf(issueOpened),
-        'X-GitHub-Event': 'issues',
-        'Content-Type': 'application/json',
-      });
-      expect(status, 200);
-      final (kind, entry) = FakeLogbook.parse(logbook.requests.single);
-      expect(kind.name, 'github-event');
-      expect(
-        recordedJson(entry, kind),
-        (verdict(issueOpened) as RecordProjection).projection,
-      );
-    });
-
-    test('records its translation beside the projection', () async {
-      final status = await post(issueOpened, {
-        'X-Hub-Signature-256': signatureOf(issueOpened),
-        'X-GitHub-Event': 'issues',
-      });
-      expect(status, 200);
-      final (kind, entry) = FakeLogbook.parse(logbook.requests.single);
-      final delivery = recorded(entry, kind);
-      expect(delivery.translation.translations.items, [
-        isA<Translated>().having(
-          (t) => t.event,
-          'event',
+    test(
+      'records the translated event as github-event, then answers 200',
+      () async {
+        final status = await post(issueOpened, {
+          'X-Hub-Signature-256': signatureOf(issueOpened),
+          'X-GitHub-Event': 'issues',
+          'Content-Type': 'application/json',
+        });
+        expect(status, 200);
+        final (kind, entry) = FakeLogbook.parse(logbook.requests.single);
+        expect(kind.name, 'github-event');
+        expect(
+          recorded(entry, kind).event,
           isA<MessageSaid>().having(
             (m) => m.addressInExternalSystem.value,
             'address',
             'github:enspyrco/intersyntactic#7',
           ),
-        ),
-      ]);
-    });
-
-    test(
-      'records any other event as a stub: there is no wake filter',
-      () async {
-        final push = body({
-          'ref': 'refs/heads/main',
-          'commits': [
-            {
-              'author': {'email': 'someone@example.com'},
-            },
-          ],
-        });
-        final status = await post(push, {
-          'X-Hub-Signature-256': signatureOf(push),
-          'X-GitHub-Event': 'push',
-        });
-        expect(status, 200);
-        final (kind, entry) = FakeLogbook.parse(logbook.requests.single);
-        expect(recordedJson(entry, kind), GitHubSaid.nothingSaid);
+        );
       },
     );
+
+    test('keeps the projection, never the body, under the hash its entry '
+        'names', () async {
+      await post(issueOpened, {
+        'X-Hub-Signature-256': signatureOf(issueOpened),
+      });
+      final (kind, entry) = FakeLogbook.parse(logbook.requests.single);
+      final hash = recorded(entry, kind).relayedEventBytesSha256.hex;
+      await rawStore.kept.future;
+      final kept = keptUnder(rawRoot);
+      expect(kept.keys, [hash]);
+      expect(
+        JsonObject.decode(utf8.decode(kept[hash]!)),
+        (verdict(issueOpened) as RecordProjection).projection,
+      );
+      expect(utf8.decode(kept[hash]!), isNot(contains('someone@example.com')));
+    });
+
+    test('records no entry for any other event, answers 200, and keeps its '
+        'stub: there is no wake filter', () async {
+      final push = body({
+        'ref': 'refs/heads/main',
+        'commits': [
+          {
+            'author': {'email': 'someone@example.com'},
+          },
+        ],
+      });
+      final status = await post(push, {
+        'X-Hub-Signature-256': signatureOf(push),
+        'X-GitHub-Event': 'push',
+      });
+      expect(status, 200);
+      expect(logbook.requests, isEmpty);
+      await rawStore.kept.future;
+      expect(
+        keptUnder(rawRoot).values.map((b) => JsonObject.decode(utf8.decode(b))),
+        [GitHubSaid.nothingSaid],
+      );
+    });
 
     test('records nothing of an unsigned header', () async {
       await post(issueOpened, {
@@ -298,9 +331,14 @@ void main() {
         'X-GitHub-Event': 'relabelled-by-a-replayer',
         'X-GitHub-Delivery': 'not-a-guid',
       });
-      final request = utf8.decode(logbook.requests.single);
-      expect(request, isNot(contains('relabelled')));
-      expect(request, isNot(contains('not-a-guid')));
+      await rawStore.kept.future;
+      for (final recorded in [
+        utf8.decode(logbook.requests.single),
+        ...keptUnder(rawRoot).values.map(utf8.decode),
+      ]) {
+        expect(recorded, isNot(contains('relabelled')));
+        expect(recorded, isNot(contains('not-a-guid')));
+      }
     });
 
     test('refuses a forged body with 401 and records nothing', () async {
