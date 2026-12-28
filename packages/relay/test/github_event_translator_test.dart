@@ -1,10 +1,11 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:is_content_id/is_content_id.dart' show ObjectId;
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
 import 'package:is_github_relay/is_github_relay.dart';
+import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart' show Kind;
 import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart';
-import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart';
 import 'package:test/test.dart';
 
 final agent = GitHubUserId.parse(260000001)!;
@@ -23,11 +24,7 @@ const person = 1144884;
 /// the test unless there is exactly one translation.
 Object translateBytes(List<int> bytes) {
   final translations = translator.translate(
-    RelayedEvent(
-      source: githubEventSource,
-      receivedAt: DateTime.utc(2026, 11, 27, 0, 50),
-      bytes: Uint8List.fromList(bytes),
-    ),
+    RelayedEvent(source: githubEventSource, bytes: Uint8List.fromList(bytes)),
   );
   return switch (translations.items) {
     [Translated(:final event)] => event,
@@ -61,11 +58,7 @@ String describe(Object event) => switch (event) {
       addressInExternalSystem.value,
       containingAddress?.value,
       addressedTo?.value,
-      switch (postEndpoint) {
-        PostsUnderWebAddress(:final prefix) =>
-          '${prefix.origin}${prefix.pathPrefix}',
-        final other => '$other',
-      },
+      postEndpoint == null ? null : pinsOf(postEndpoint),
       conversationKind.wire,
       forTheAgent.name,
       byAPerson.name,
@@ -76,10 +69,10 @@ String describe(Object event) => switch (event) {
   _ => event.runtimeType.toString(),
 };
 
-Map<String, Object?> repository() => {
+Map<String, Object?> repository({String api = 'https://api.github.com'}) => {
   'id': 700000001,
   'full_name': 'enspyrco/intersyntactic',
-  'url': 'https://api.github.com/repos/enspyrco/intersyntactic',
+  'url': '$api/repos/enspyrco/intersyntactic',
   'private': false,
   'visibility': 'public',
 };
@@ -130,14 +123,20 @@ Map<String, Object?> opened(
   'sender': user(by),
 };
 
-bool admits(PostEndpoint endpoint, String origin, String path) =>
-    switch (endpoint) {
-      PostsUnderWebAddress() => endpoint.admitsAddress(
-        Origin.parse(origin)!,
-        WebPath.parse(path)!,
-      ),
-      PostsWithPinnedBodyFields() || PostsThroughDriverToAddress() => false,
-    };
+/// [endpoint]'s platform and pins, in pin-name order, as one line.
+String pinsOf(PostEndpoint endpoint) => [
+  endpoint.platform.value,
+  for (final (name, value)
+      in endpoint.pins.toList()..sort((a, b) => a.$1.compareTo(b.$1)))
+    '$name=$value',
+].join(' ');
+
+/// [delivery]'s body as the relay takes it in, projected, as the event its
+/// translator reads.
+RelayedEvent relayedEventOf(String body) => RelayedEvent(
+  source: githubEventSource,
+  bytes: utf8.encode(jsonEncode(GitHubSaid.projectionOf(utf8.encode(body)))),
+);
 
 void main() {
   test('a new comment is said in its issue, inside its repository', () {
@@ -157,29 +156,19 @@ void main() {
     expect(said.addressedTo, isNull);
   });
 
-  test("the agent's posts go to the thread's own issue and nowhere else", () {
+  test("the agent's posts are pinned to the thread's own issue", () {
     final endpoint = (translate(issueComment()) as MessageSaid).postEndpoint!;
-    const api = 'https://api.github.com';
     expect(
-      admits(endpoint, api, '/repos/enspyrco/intersyntactic/issues/7/comments'),
-      isTrue,
+      pinsOf(endpoint),
+      'github issue_number=7 owner=enspyrco repo=intersyntactic',
     );
-    expect(
-      admits(endpoint, api, '/repos/enspyrco/intersyntactic/issues/8/comments'),
-      isFalse,
-    );
-    expect(
-      admits(endpoint, api, '/repos/enspyrco/other/issues/7/comments'),
-      isFalse,
-    );
-    expect(
-      admits(
-        endpoint,
-        'https://example.com',
-        '/repos/enspyrco/intersyntactic/issues/7/comments',
-      ),
-      isFalse,
-    );
+  });
+
+  test('a comment on another GitHub host is not admitted, since its post '
+      "would go to api.github.com's issue of the same name", () {
+    final delivery = issueComment()
+      ..['repository'] = repository(api: 'https://ghe.example.com/api/v3');
+    expect(translate(delivery), isA<NothingToAdmit>());
   });
 
   test('a comment on a pull request is said in that pull request', () {
@@ -205,12 +194,8 @@ void main() {
     expect(said.key.value, 'pull_request.opened:3000000009');
     expect(said.node.text.text, 'Crash on start');
     expect(
-      admits(
-        said.postEndpoint!,
-        'https://api.github.com',
-        '/repos/enspyrco/intersyntactic/issues/9/comments',
-      ),
-      isTrue,
+      pinsOf(said.postEndpoint!),
+      'github issue_number=9 owner=enspyrco repo=intersyntactic',
     );
   });
 
@@ -707,5 +692,65 @@ void main() {
       expect(openedWith('t', 'b').node.text.text, 't\n\nb');
       expect(openedWith('t', '').node.text.text, 't');
     });
+  });
+  group('what the relay records', () {
+    final deliveries = {
+      'a comment': issueComment(),
+      'a comment on a pull request': issueComment(onPullRequest: true),
+      'a new issue': opened('issue'),
+      'a new pull request': opened('pull_request'),
+    };
+
+    for (final MapEntry(key: name, value: delivery) in deliveries.entries) {
+      test('$name encodes and reads back as its own platform\'s entry', () {
+        final event = relayedEventOf(jsonEncode(delivery));
+        final entries = switch (encodeRelayedTranslations(
+          event,
+          translator.translate(event),
+        )) {
+          EntriesToWrite(:final entries) => entries,
+          TranslationNamesAnotherPlatform(:final item) => fail(
+            'item $item names another platform',
+          ),
+        };
+        expect(entries, hasLength(1));
+        for (final (kind, body) in entries) {
+          expect(kind.name, 'github-event');
+          expect(
+            RelayedTranslation.read(
+              ObjectId.of(body),
+              Kind.parse(kind.name)!,
+              body,
+            ),
+            isA<EntryRead>(),
+          );
+        }
+      });
+
+      test('$name names one identity however it comes in', () {
+        final body = jsonEncode(delivery);
+        final once = translator.translate(relayedEventOf(body));
+        // A redelivery the sweep asked for carries the same body.
+        expect(
+          compareEventIdentities(
+            once,
+            translator.translate(relayedEventOf(body)),
+          ),
+          isEmpty,
+        );
+        // Fields the translator doesn't read, and key order, change nothing.
+        final reordered = jsonEncode({
+          'installation': {'id': 1},
+          for (final key in delivery.keys.toList().reversed) key: delivery[key],
+        });
+        expect(
+          compareEventIdentities(
+            once,
+            translator.translate(relayedEventOf(reordered)),
+          ),
+          isEmpty,
+        );
+      });
+    }
   });
 }

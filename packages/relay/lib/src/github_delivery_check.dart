@@ -17,10 +17,11 @@ import 'package:is_relayed_event_vocabulary/is_relayed_event_vocabulary.dart'
     show RelayedEventSource;
 import 'package:is_relay/is_relay.dart';
 
+import 'github_post_endpoint.dart' show githubPlatform;
 import 'github_said.dart' show GitHubSaid;
 
 /// The source GitHub deliveries are recorded as: kind `github-event`.
-final githubEventSource = RelayedEventSource.parse('github')!;
+final githubEventSource = RelayedEventSource.of(githubPlatform);
 
 /// The path the webhook's payload URL names.
 final githubRelayPath = RelayPath.parse('/webhook/github')!;

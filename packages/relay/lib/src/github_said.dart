@@ -14,6 +14,8 @@ import 'package:is_node_vocabulary/is_node_vocabulary.dart' show ActorId;
 import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
     show Origin;
 
+import 'github_post_endpoint.dart' show githubPlatform;
+
 /// A GitHub account's numeric user id. The id never changes; a login can be
 /// renamed, and a GitHub App's bot login follows its app's slug.
 final class GitHubUserId {
@@ -25,7 +27,7 @@ final class GitHubUserId {
   static GitHubUserId? parse(int id) => id > 0 ? GitHubUserId._(id) : null;
 
   /// The actor the docking station knows this account as.
-  ActorId get actor => ActorId.parse('github:$value')!;
+  ActorId get actor => ActorId.parse('$githubPlatform:$value')!;
 
   @override
   bool operator ==(Object other) =>
@@ -82,6 +84,12 @@ final class GitHubRepository {
   static final _form = RegExp(
     r'^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$',
   );
+
+  /// The owner and the name, either side of the one `/` the form allows.
+  (String, String) get ownerAndName {
+    final slash = value.indexOf('/');
+    return (value.substring(0, slash), value.substring(slash + 1));
+  }
 
   @override
   bool operator ==(Object other) =>
@@ -242,8 +250,8 @@ final class GitHubSaid {
   /// can read, such as a form-encoded one, or that has the shape of
   /// something said with a field that isn't. Recorded rather than refused,
   /// since GitHub would send the same bytes again, and translated as
-  /// unreadable, so the docking station decides it rather than taking it
-  /// for an event that says nothing.
+  /// unreadable, which writes no entry: it is answered 2xx and survives
+  /// only in the relay's raw store.
   static final deliveryUnreadable = JsonObject.of({
     _version: _currentVersion,
     _unreadable: true,

@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.28.0
+
+- **Breaking:** r5, on is_conversation_vocabulary `^0.17.0`,
+  is_relayed_event_vocabulary `^0.13.0` and is_node_vocabulary `^0.1.1`.
+  On is_relay `^0.25.0`: a delivery is recorded as one `github-event`
+  entry per translated event, translation format 5, with no delivery head
+  and no time received. A delivery with no event in it, such as a push,
+  records no entry and is answered 200.
+- **Breaking:** the relay needs `RAW_DELIVERIES_ROOT`, read by is_relay's
+  `RawDeliveriesInDayFolders.openFromEnvironment`: an existing folder of
+  this user's, mode 0700, not a link, holding nothing but day folders. It
+  won't start otherwise, and says why. Each delivery's projection, never
+  its body, is kept there under the sha256 its entries name for 30 days,
+  swept hourly.
+- **Breaking:** a delivery that can't be read writes no entry and is
+  answered 200, so it survives only in the raw store, under the sha256
+  the relay logs with `UNREADABLE`.
+- **Breaking:** a delivery whose `repository.url` isn't on
+  `https://api.github.com` is nothing to admit (`githubApiOrigin`), since
+  a post's pins name no host and would aim it at the same owner, repo and
+  number there.
+- **Breaking:** a said event's `postEndpoint` is a `PostEndpoint` on
+  platform `github` pinning `owner`, `repo` and `issue_number`, the path
+  parameters of GitHub's create-a-comment endpoint. The API's origin is no
+  longer taken from the delivery: it is a literal in the post shape.
+- `githubEventSource` is made from `githubPlatform`, so every address,
+  actor and endpoint the relay vouches for names the one platform its
+  entries are recorded under.
+- New: `githubPlatform`, the pins and `githubPostEndpoint`, exported from
+  `src/github_post_endpoint.dart`.
+
 ## 0.27.0
 
 - **Breaking:** on is_relay `^0.23.0`, is_relayed_event_vocabulary
