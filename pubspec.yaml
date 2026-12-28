@@ -10,25 +10,44 @@ environment:
 workspace:
   - packages/relay
 
-# r5, until these are published:
-# https://github.com/intersyntactic/relay/pull/42,
-# https://github.com/intersyntactic/relayed_event_vocabulary/pull/18,
-# https://github.com/intersyntactic/node_vocabulary/pull/38 and
-# is_conversation_vocabulary 0.17.0.
+# r5's unpublished heads, from the r5 coordinator's list. Each goes once its
+# package is on pub.dev in the range packages/relay names.
 dependency_overrides:
   is_conversation_vocabulary:
     git:
-      url: https://github.com/intersyntactic/conversation_vocabulary.git
-      ref: 9c58691761b27fbde94db5cc3be4644a97fea4f0
+      url: https://github.com/intersyntactic/conversation_vocabulary
+      ref: dd22a7b37496f3237d3dc3f4af6f549b879b6915
+  is_logbook_client:
+    git:
+      url: https://github.com/intersyntactic/logbook
+      ref: 5408727041b4b9a5e6e89f51523b187ca5e2db48
+      path: packages/client
+  is_logbook_vocabulary:
+    git:
+      url: https://github.com/intersyntactic/logbook
+      ref: 5408727041b4b9a5e6e89f51523b187ca5e2db48
+      path: packages/vocabulary
+  is_model_vocabulary:
+    git:
+      url: https://github.com/intersyntactic/model_vocabulary
+      ref: 78e12dfc34639cfe21451763da221cf546166a31
   is_node_vocabulary:
     git:
-      url: https://github.com/intersyntactic/node_vocabulary.git
+      url: https://github.com/intersyntactic/node_vocabulary
       ref: b72c08e2b372c36e44e9b1444f9ef4c65dcf799b
-  is_relayed_event_vocabulary:
+  is_outcome_vocabulary:
     git:
-      url: https://github.com/intersyntactic/relayed_event_vocabulary.git
-      ref: 5f9c4c56768f0bc438c100fa5c74b235945f1093
+      url: https://github.com/intersyntactic/outcome_vocabulary
+      ref: a82e572bfc2dc8f35704537974bb84537f9860c7
   is_relay:
     git:
-      url: https://github.com/intersyntactic/relay.git
-      ref: 12889bad26582b193fc1aa236b609e6227d1086e
+      url: https://github.com/intersyntactic/relay
+      ref: d3ae37fec9eadbb3e478a34a1941825f07630f78
+  is_relayed_event_vocabulary:
+    git:
+      url: https://github.com/intersyntactic/relayed_event_vocabulary
+      ref: 04775db4001445737b2b297b741aa076c48b19ff
+  is_web_request_vocabulary:
+    git:
+      url: https://github.com/intersyntactic/web_request_vocabulary
+      ref: 232e08efa1276997bfe05282976e850b859af57e

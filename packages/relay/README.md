@@ -43,7 +43,7 @@ This package supplies:
   deliveries: each delivery names its repository, thread, author and text.
   The unreadable projection is `Unreadable`, which the relay records no
   entry for: it is answered 2xx, never redelivered, and survives only in
-  the raw store. So is
+  the raw store, under the sha256 the relay logs with `UNREADABLE`. So is
   any other projection it can't read (another version, a raw body, fields
   without its version's shape), which the relay and translator, built
   together, should never produce. Recording less is for good: an event the

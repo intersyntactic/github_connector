@@ -15,7 +15,8 @@
   its body, is kept there under the sha256 its entries name for 30 days,
   swept hourly.
 - **Breaking:** a delivery that can't be read writes no entry and is
-  answered 200, so it survives only in the raw store.
+  answered 200, so it survives only in the raw store, under the sha256
+  the relay logs with `UNREADABLE`.
 - **Breaking:** a delivery whose `repository.url` isn't on
   `https://api.github.com` is nothing to admit (`githubApiOrigin`), since
   a post's pins name no host and would aim it at the same owner, repo and
