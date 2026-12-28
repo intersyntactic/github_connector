@@ -7,8 +7,8 @@
 /// twice is harmless. That is why this keeps no record of its own: what
 /// GitHub lists is the whole state.
 ///
-/// It holds a GitHub token, so it runs in its own process; the relay never
-/// does.
+/// It holds a GitHub token or an App's key, so it runs in its own process;
+/// the relay never holds either.
 library;
 
 import 'dart:async';
@@ -16,8 +16,8 @@ import 'dart:io';
 
 import 'package:checked_json/checked_json.dart';
 
-/// A webhook whose deliveries are swept: a repository's or an
-/// organisation's.
+/// A webhook whose deliveries are swept: a repository's, an organisation's
+/// or a GitHub App's own.
 sealed class GitHubHook {
   const GitHubHook();
 
@@ -65,6 +65,18 @@ final class OrganisationHook extends GitHubHook {
 
   @override
   String toString() => '$org:$id';
+}
+
+/// The one webhook a GitHub App has, whichever App's key signs the calls:
+/// GitHub answers these paths only to a [GitHubAppKey].
+final class AppHook extends GitHubHook {
+  const AppHook();
+
+  @override
+  String get deliveriesPath => '/app/hook/deliveries';
+
+  @override
+  String toString() => "the App's hook";
 }
 
 /// One attempt at a delivery, as GitHub lists it. Attempts at one delivery

@@ -40,7 +40,7 @@ Future<void> main() async {
   }
 
   final sweep = RedeliverySweep(
-    github: GitHubRestHookDeliveries(token: token),
+    github: GitHubRestHookDeliveries(caller: token),
     hooks: hooks,
   );
   stdout.writeln('redelivery sweep of ${hooks.join(', ')} every ${minutes}m');

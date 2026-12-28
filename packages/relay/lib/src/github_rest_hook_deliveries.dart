@@ -7,12 +7,20 @@ import 'dart:io';
 
 import 'package:checked_json/checked_json.dart';
 
+import 'github_app_key.dart';
 import 'redelivery_sweep.dart';
+
+/// What proves to GitHub who is calling: a [GitHubToken] for a repository's
+/// or an organisation's hook, a [GitHubAppKey] for the App's own.
+abstract interface class ProvesWhoCallsGitHub {
+  /// The bearer token of a call made at [now].
+  String bearerTokenAt(DateTime now);
+}
 
 /// A token that may read and redeliver the swept hooks' deliveries
 /// (`admin:repo_hook`, or a fine-grained token's "Webhooks: read and
 /// write"). Never empty.
-final class GitHubToken {
+final class GitHubToken implements ProvesWhoCallsGitHub {
   const GitHubToken._(this._value);
 
   /// [s] as a token, or null when it is empty or would break a header.
@@ -24,6 +32,9 @@ final class GitHubToken {
   }
 
   final String _value;
+
+  @override
+  String bearerTokenAt(DateTime now) => _value;
 
   @override
   String toString() => 'GitHubToken(…)';
@@ -40,15 +51,16 @@ final class GitHubApiException implements Exception {
 
 final class GitHubRestHookDeliveries
     implements ListsAndRedeliversHookDeliveries {
-  /// [api] is the REST API's root. The token is sent only to [api]'s origin:
+  /// [api] is the REST API's root. A bearer token is sent only to [api]'s origin:
   /// a `Link` header naming any other is not followed.
   GitHubRestHookDeliveries({
-    required this._token,
+    required this._caller,
     Uri? api,
     HttpClient? client,
     this.timeout = const Duration(seconds: 30),
     this.maxPages = 50,
     this.log = _stderr,
+    this._now = DateTime.now,
   }) : api = api ?? Uri.parse('https://api.github.com'),
        _client = client ?? HttpClient();
 
@@ -65,7 +77,8 @@ final class GitHubRestHookDeliveries
 
   static void _stderr(String line) => stderr.writeln(line);
 
-  final GitHubToken _token;
+  final ProvesWhoCallsGitHub _caller;
+  final DateTime Function() _now;
   final HttpClient _client;
 
   @override
@@ -154,7 +167,10 @@ final class GitHubRestHookDeliveries
   Future<(int, String, String?)> _send(String method, Uri url) async {
     final req = await _client.openUrl(method, url);
     req.headers
-      ..set(HttpHeaders.authorizationHeader, 'Bearer ${_token._value}')
+      ..set(
+        HttpHeaders.authorizationHeader,
+        'Bearer ${_caller.bearerTokenAt(_now())}',
+      )
       ..set(HttpHeaders.acceptHeader, 'application/vnd.github+json')
       ..set('x-github-api-version', '2022-11-28')
       ..set(HttpHeaders.userAgentHeader, 'is-github-relay-redelivery-sweep');

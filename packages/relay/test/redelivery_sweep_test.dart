@@ -299,7 +299,7 @@ void main() {
         await req.response.close();
       });
       github = GitHubRestHookDeliveries(
-        token: token,
+        caller: token,
         api: Uri.parse('http://127.0.0.1:${api.port}'),
       );
     });
@@ -381,7 +381,7 @@ void main() {
       final base = 'http://127.0.0.1:${api.port}';
       final lines = <String>[];
       final capped = GitHubRestHookDeliveries(
-        token: token,
+        caller: token,
         api: Uri.parse(base),
         maxPages: 1,
         log: lines.add,

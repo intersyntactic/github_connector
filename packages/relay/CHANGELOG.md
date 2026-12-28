@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- The redelivery sweep's library can sweep a GitHub App's own webhook:
+  `AppHook`, listed and redelivered with a token `GitHubAppKey` signs for
+  each call. `bin/github_redelivery_sweep.dart` can't be set to use it yet.
+- **Breaking:** `GitHubRestHookDeliveries` takes `caller`, a
+  `ProvesWhoCallsGitHub`, in place of `token`. `GitHubToken` is one.
+
 ## 0.27.0
 
 - **Breaking:** on is_relay `^0.23.0`, is_relayed_event_vocabulary
