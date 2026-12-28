@@ -14,7 +14,18 @@ import 'redelivery_sweep.dart';
 /// or an organisation's hook, a [GitHubAppKey] for the App's own.
 abstract interface class ProvesWhoCallsGitHub {
   /// The bearer token of a call made at [now].
-  String bearerTokenAt(DateTime now);
+  BearerToken bearerTokenAt(DateTime now);
+}
+
+/// A bearer token on its way to GitHub. Only [GitHubRestHookDeliveries]
+/// reads what it holds, to send it, so nothing else can print it.
+final class BearerToken {
+  const BearerToken.of(this._value);
+
+  final String _value;
+
+  @override
+  String toString() => 'BearerToken(…)';
 }
 
 /// A token that may read and redeliver the swept hooks' deliveries
@@ -34,7 +45,7 @@ final class GitHubToken implements ProvesWhoCallsGitHub {
   final String _value;
 
   @override
-  String bearerTokenAt(DateTime now) => _value;
+  BearerToken bearerTokenAt(DateTime now) => BearerToken.of(_value);
 
   @override
   String toString() => 'GitHubToken(…)';
@@ -169,7 +180,7 @@ final class GitHubRestHookDeliveries
     req.headers
       ..set(
         HttpHeaders.authorizationHeader,
-        'Bearer ${_caller.bearerTokenAt(_now())}',
+        'Bearer ${_caller.bearerTokenAt(_now())._value}',
       )
       ..set(HttpHeaders.acceptHeader, 'application/vnd.github+json')
       ..set('x-github-api-version', '2022-11-28')
