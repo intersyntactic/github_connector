@@ -444,6 +444,9 @@ void main() {
     test('a token is never empty, never printed', () {
       expect(GitHubToken.parse(''), isNull);
       expect(GitHubToken.parse('a b'), isNull);
+      // dart:io refuses such a header with an error that quotes it whole.
+      expect(GitHubToken.parse('ghp_abc\u2026'), isNull);
+      expect(GitHubToken.parse('ghp_abc\u007f'), isNull);
       expect('$token', isNot(contains('ghp')));
     });
   });
