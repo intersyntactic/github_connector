@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `GitHubToken.parse` takes only printable ASCII. A token with any other
+  character was accepted, and then printed whole in the redelivery sweep's
+  log when dart:io refused the header.
+
 ## 0.27.0
 
 - **Breaking:** on is_relay `^0.23.0`, is_relayed_event_vocabulary

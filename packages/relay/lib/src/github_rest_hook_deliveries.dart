@@ -15,13 +15,15 @@ import 'redelivery_sweep.dart';
 final class GitHubToken {
   const GitHubToken._(this._value);
 
-  /// [s] as a token, or null when it is empty or would break a header.
+  /// [s], spaces around it aside, as a token; null unless it is printable
+  /// ASCII with no space. dart:io refuses any other header value with an
+  /// error that quotes it, which would put the token in the log.
   static GitHubToken? parse(String s) {
     final t = s.trim();
-    return t.isEmpty || t.contains(RegExp(r'[\s\x00-\x1f]'))
-        ? null
-        : GitHubToken._(t);
+    return _form.hasMatch(t) ? GitHubToken._(t) : null;
   }
+
+  static final _form = RegExp(r'^[\x21-\x7e]+$');
 
   final String _value;
 
